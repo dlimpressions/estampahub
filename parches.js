@@ -1,11 +1,11 @@
 /* ============================================================
-   parches.js — parches únicos para EstampaHub
+   parches.js — v2 con autenticación por token para crowdsourcing
    Cargar SIEMPRE al final del <body>, después de todos los scripts.
    ============================================================ */
 (function () {
   'use strict';
 
-  const FORM_SCRIPT_ID = 'AKfycbyg5T9tQG4NeQYydRAYSPHFgDiUHDtR8HnT9P84yNHW1G4eGLa3Z_niQxDlKVo_Keitdg';
+  const FORM_SCRIPT_ID  = 'AKfycbyg5T9tQG4NeQYydRAYSPHFgDiUHDtR8HnT9P84yNHW1G4eGLa3Z_niQxDlKVo_Keitdg';
   const CROWD_SCRIPT_ID = 'AKfycby7tPsabkyiBcVdoLOHzVadzuF2KLnodP7plV0Rl2Oa8GBDK-ZXR96AEzzqSRDiA8YvKw';
 
   function normalizeBooleans(obj) {
@@ -24,20 +24,34 @@
   }
 
   /* 1) Wrapper de fetch:
-        - DTF/OC: detecta success:false y lanza error real
-        - Crowdsourcing: normaliza pagado/seleccionada a boolean
-        - loginDisenador: si el backend devuelve email, lo guarda      */
+        - DTF/OC (form): detecta success:false y lanza error real
+        - Crowdsourcing: guarda token en sessionStorage, lo añade a
+          siguientes peticiones, normaliza booleanos, guarda email del
+          diseñador para evitar el prompt()                            */
   if (window.fetch && !window.__ehPatchedFetch) {
     window.__ehPatchedFetch = true;
     const _fetch = window.fetch.bind(window);
 
     window.fetch = function (input, init) {
-      const url = typeof input === 'string' ? input : (input && input.url) || '';
-      const method = (init && init.method ? String(init.method) : 'GET').toUpperCase();
+      let urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+      const isCrowd = urlStr.indexOf(CROWD_SCRIPT_ID) !== -1;
+      const isForm  = urlStr.indexOf(FORM_SCRIPT_ID)  !== -1;
+      const method  = (init && init.method ? String(init.method) : 'GET').toUpperCase();
+
+      // 1.a) Añadir token a peticiones de crowdsourcing si existe
+      if (isCrowd && typeof input === 'string' && !/[?&]token=/.test(urlStr)) {
+        try {
+          const t = sessionStorage.getItem('eh_crowd_token');
+          if (t) {
+            urlStr += (urlStr.indexOf('?') === -1 ? '?' : '&') + 'token=' + encodeURIComponent(t);
+            input = urlStr;
+          }
+        } catch (e) {}
+      }
 
       return _fetch(input, init).then(async function (res) {
         try {
-          if (url.indexOf(FORM_SCRIPT_ID) !== -1 && method === 'POST') {
+          if (isForm && method === 'POST') {
             const clone = res.clone();
             const text = await clone.text();
             let json = null;
@@ -48,18 +62,27 @@
             return res;
           }
 
-          if (url.indexOf(CROWD_SCRIPT_ID) !== -1) {
+          if (isCrowd) {
             const clone = res.clone();
             const text = await clone.text();
             let json = null;
             try { json = text ? JSON.parse(text) : null; } catch (e) { return res; }
+
             normalizeBooleans(json);
+
+            if (json && json.token) {
+              try {
+                sessionStorage.setItem('eh_crowd_token', String(json.token));
+                sessionStorage.setItem('eh_crowd_role', String(json.rol || ''));
+              } catch (e) {}
+            }
             if (json && json.email) {
               try { window.__ehLastDesignerEmail = String(json.email).trim(); } catch (e) {}
             }
+
             return new Response(JSON.stringify(json), {
-              status: res.status,
-              statusText: res.statusText,
+              status: 200,
+              statusText: 'OK',
               headers: { 'Content-Type': 'application/json' }
             });
           }
@@ -90,18 +113,14 @@
   function defineBridge(name, getter, setter) {
     try {
       Object.defineProperty(window, name, {
-        configurable: true,
-        enumerable: false,
-        get: getter,
-        set: setter
+        configurable: true, enumerable: false, get: getter, set: setter
       });
     } catch (e) {}
   }
 
-  /* 3) Editor (index.html dentro del iframe o escritorio) */
+  /* 3) Editor (index.html) */
   const isEditor = !!document.getElementById('canvas') && typeof window.drawCanvas === 'function';
   if (isEditor) {
-    // Puentes para móvil: window.selectedDesignId / canvasZoom / designs / allDesigns
     let okDesigns = false; try { void designs; okDesigns = true; } catch (e) {}
     if (okDesigns) defineBridge('designs', function () { return designs; }, function (v) { designs = v; });
 
@@ -114,7 +133,6 @@
     let okAll = false; try { void allDesigns; okAll = true; } catch (e) {}
     if (okAll) defineBridge('allDesigns', function () { return allDesigns; }, function (v) { allDesigns = v; });
 
-    // Sincronizar window.designs también tras borrar con botón 🗑
     const rb = document.getElementById('remove-btn');
     if (rb) {
       rb.addEventListener('click', function () {
@@ -124,7 +142,6 @@
       });
     }
 
-    // Bono OC: tamaño correcto del canvas (antes 600x350 → se cortaba)
     const ocCanvas = document.getElementById('oc-bono-canvas');
     if (ocCanvas) {
       ocCanvas.width = 1080;
@@ -136,7 +153,6 @@
       ocCanvas.style.background = '#111827';
     }
 
-    // Checkbox de proporción del toolbar: sincronizar checked de verdad
     const tbLP = document.getElementById('tb-lock-proportion');
     const origLP = document.getElementById('lock-proportion');
     if (tbLP && origLP) {
@@ -149,7 +165,6 @@
       });
     }
 
-    // Barra de estado: inyectarla al DOM (estaba dentro de <style>)
     if (!document.querySelector('.status-bar-new')) {
       const host = document.getElementById('app-root') || document.body;
       const footer = host.querySelector('footer');
@@ -188,13 +203,10 @@
   /* 4) Página móvil (mobile.html) */
   const isMobilePage = !!document.getElementById('editor-iframe');
   if (isMobilePage) {
-    // OC desde el login móvil → abrir termofijadoras.html con el formulario abierto
     document.addEventListener('click', function (e) {
       const t = e.target && e.target.closest ? e.target.closest('#l-oc') : null;
       if (t) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
         window.location.href = 'termofijadoras.html?oc=1';
       }
     }, true);
@@ -212,16 +224,12 @@
       setInterval(redirectIfMobOC, 1500);
     } catch (e) {}
 
-    // Submit de formularios clonados en móvil (DTF): reenviar al formulario real del iframe
     document.addEventListener('submit', function (e) {
       const form = e.target;
       if (!form || form.tagName !== 'FORM') return;
       const wrap = form.closest ? form.closest('#mob-dtf-overlay, #mob-oc-overlay') : null;
       if (!wrap) return;
-
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
 
       if (wrap.id === 'mob-oc-overlay') {
         window.location.href = 'termofijadoras.html?oc=1';
@@ -251,9 +259,7 @@
               const dt = new DataTransfer();
               for (let i = 0; i < el.files.length; i++) dt.items.add(el.files[i]);
               orig.files = dt.files;
-            } catch (err) {
-              console.warn('No se pudo copiar archivo', err);
-            }
+            } catch (err) {}
           }
         } else if (el.type === 'checkbox' || el.type === 'radio') {
           orig.checked = el.checked;
@@ -267,7 +273,7 @@
       });
 
       const cloneStatus = wrap.querySelector('#dtf-status');
-      const origStatus = origWrap.querySelector('#dtf-status');
+      const origStatus  = origWrap.querySelector('#dtf-status');
       if (origId === 'dtf-overlay' && cloneStatus) {
         cloneStatus.textContent = '⏳ Enviando...';
         const iv = setInterval(function () {
@@ -286,7 +292,6 @@
       }
     }, true);
 
-    // Perfil móvil: copiar datos del perfil real del iframe al clon
     function syncMobProfile() {
       const mob = document.getElementById('mob-profile-overlay');
       if (!mob || !mob.style.display || mob.style.display === 'none') return;
@@ -312,7 +317,7 @@
     } catch (e) {}
   }
 
-  /* 5) termofijadoras.html: si llega ?oc=1, abrir formulario OC automáticamente */
+  /* 5) termofijadoras.html: ?oc=1 → abrir formulario */
   if (document.getElementById('oc-overlay') && !isMobilePage && !isEditor) {
     try {
       const p = new URLSearchParams(location.search);
@@ -325,5 +330,5 @@
     } catch (e) {}
   }
 
-  try { window.__EH_PARCHES_LOADED__ = true; } catch (e) {}
+  try { window.__EH_PARCHES_LOADED__ = 'v2'; } catch (e) {}
 })();
