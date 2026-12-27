@@ -1,20 +1,41 @@
 /* ============================================================
-   parches-style.js v3
-   - Galería desktop y mobile: celdas cuadradas, imagen contenida
-   - Mobile: legibilidad de botones + botón "Recortar lienzo al contenido"
-   - Fix para usar position:absolute en imágenes (evita superposición)
-   Cargar en index.html y mobile.html, antes de </body>.
+   parches-style.js v4
+   - Normaliza URLs wsrv.nl: fit=cover -> fit=inside (no recorta)
+   - Galería mobile y desktop: celdas cuadradas + imagen completa (contain)
+   - Legibilidad de botones en mobile
+   - Botón "Recortar lienzo al contenido" en mobile
    ============================================================ */
 (function () {
   'use strict';
   var isMobilePage = !!document.getElementById('editor-iframe');
 
+  /* ===== 1) Hook para reescribir fit=cover -> fit=inside en wsrv.nl ===== */
+  (function patchWsrvSrc() {
+    if (window.__ehWsrvFitPatched) return;
+    window.__ehWsrvFitPatched = true;
+    var desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    if (!desc || !desc.set) return;
+    Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      configurable: true,
+      enumerable: desc.enumerable,
+      get: desc.get,
+      set: function (value) {
+        try {
+          if (typeof value === 'string' && /wsrv\.nl/i.test(value) && /fit=cover/i.test(value)) {
+            value = value.replace(/fit=cover/gi, 'fit=inside');
+          }
+        } catch (e) {}
+        return desc.set.call(this, value);
+      }
+    });
+  })();
+
   function injectStyles() {
-    if (document.getElementById('__ehStyleV6')) return;
+    if (document.getElementById('__ehStyleV7')) return;
     var st = document.createElement('style');
-    st.id = '__ehStyleV6';
+    st.id = '__ehStyleV7';
     st.textContent = [
-      /* ===== Galería DESKTOP: tarjetas cuadradas, imagen contenida ===== */
+      /* ===== Galería DESKTOP: tarjeta cuadrada, imagen completa ===== */
       '#imgbb-designs-grid{',
       '  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important;',
       '  gap: 10px !important;',
@@ -23,85 +44,73 @@
       '}',
       '#imgbb-designs-grid .gal-item{',
       '  aspect-ratio: 1 / 1 !important;',
-      '  padding: 0 !important;',
-      '  border-radius: 10px !important;',
-      '  display: block !important;',
+      '  height: auto !important;',
+      '  display: flex !important;',
+      '  flex-direction: column !important;',
+      '  padding: 4px !important;',
+      '  box-sizing: border-box !important;',
       '  overflow: hidden !important;',
-      '  position: relative !important;',
       '  min-width: 0 !important;',
       '}',
-      '#imgbb-designs-grid .gal-item > div:first-of-type{',
-      '  position: absolute !important;',
-      '  top: 4px !important;',
-      '  left: 4px !important;',
-      '  right: 4px !important;',
-      '  bottom: 26px !important;',
-      '  width: auto !important;',
+      '#imgbb-designs-grid .gal-item > div{',
+      '  flex: 1 1 auto !important;',
+      '  min-height: 0 !important;',
+      '  width: 100% !important;',
       '  height: auto !important;',
       '  aspect-ratio: auto !important;',
       '  background: #0f172a !important;',
       '  border-radius: 8px !important;',
       '  overflow: hidden !important;',
-      '  display: block !important;',
-      '  padding: 0 !important;',
+      '  position: relative !important;',
+      '  display: flex !important;',
+      '  align-items: center !important;',
+      '  justify-content: center !important;',
       '}',
       '#imgbb-designs-grid .gal-item img{',
-      '  position: absolute !important;',
-      '  top: 6px !important;',
-      '  left: 6px !important;',
-      '  right: 6px !important;',
-      '  bottom: 6px !important;',
-      '  width: auto !important;',
-      '  height: auto !important;',
+      '  width: 100% !important;',
+      '  height: 100% !important;',
       '  object-fit: contain !important;',
-      '  background: transparent !important;',
+      '  object-position: center !important;',
       '  display: block !important;',
       '  opacity: 1 !important;',
+      '  background: transparent !important;',
       '}',
       '#imgbb-designs-grid .gal-item small{',
-      '  position: absolute !important;',
-      '  bottom: 0 !important;',
-      '  left: 0 !important;',
-      '  right: 0 !important;',
-      '  margin: 0 !important;',
-      '  padding: 4px 6px !important;',
+      '  flex: 0 0 auto !important;',
+      '  margin-top: 3px !important;',
       '  font-size: 0.66rem !important;',
-      '  color: #9ab0cf !important;',
       '  text-align: center !important;',
       '  overflow: hidden !important;',
       '  text-overflow: ellipsis !important;',
       '  white-space: nowrap !important;',
-      '  background: rgba(15,23,42,0.85) !important;',
-      '  border-radius: 0 0 10px 10px !important;',
       '}',
 
-      /* ===== Galería MOBILE: celdas cuadradas, imagen contenida ===== */
+      /* ===== Galería MOBILE: tarjeta cuadrada, imagen completa ===== */
       '#gal-grid{',
       '  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)) !important;',
       '  gap: 8px !important;',
       '  padding: 10px 12px !important;',
       '}',
       '#gal-grid .gi{',
-      '  aspect-ratio: 1 / 1 !important;',
-      '  display: block !important;',
       '  position: relative !important;',
+      '  aspect-ratio: 1 / 1 !important;',
       '  overflow: hidden !important;',
       '  padding: 0 !important;',
       '  box-sizing: border-box !important;',
       '  background: #0f172a !important;',
+      '  display: block !important;',
       '}',
       '#gal-grid .gi img{',
       '  position: absolute !important;',
       '  top: 4px !important;',
       '  left: 4px !important;',
-      '  right: 4px !important;',
-      '  bottom: 22px !important;',
-      '  width: auto !important;',
-      '  height: auto !important;',
+      '  width: calc(100% - 8px) !important;',
+      '  height: calc(100% - 26px) !important;',
       '  object-fit: contain !important;',
-      '  background: transparent !important;',
+      '  object-position: center !important;',
       '  display: block !important;',
       '  opacity: 1 !important;',
+      '  background: transparent !important;',
       '  transition: opacity 0.2s !important;',
       '}',
       '#gal-grid .gi-name{',
@@ -109,9 +118,12 @@
       '  left: 0 !important;',
       '  right: 0 !important;',
       '  bottom: 0 !important;',
-      '  padding: 3px 6px !important;',
+      '  height: 22px !important;',
+      '  line-height: 22px !important;',
+      '  padding: 0 6px !important;',
       '  font-size: 0.62rem !important;',
-      '  background: rgba(15,23,42,0.9) !important;',
+      '  text-align: center !important;',
+      '  background: rgba(15,23,42,0.95) !important;',
       '  color: #cbd5e1 !important;',
       '  overflow: hidden !important;',
       '  text-overflow: ellipsis !important;',
@@ -233,5 +245,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
   else run();
 
-  try { window.__EH_STYLE_V6 = true; } catch (e) {}
+  try { window.__EH_STYLE_V7 = true; } catch (e) {}
 })();
