@@ -1,21 +1,20 @@
 /* ============================================================
-   parches-style.js
-   - Galería: tarjetas cuadradas, imagen completa visible
-   - Mobile: legibilidad de botones / labels
-   - Mobile: añade botón "Recortar lienzo al contenido"
-   Cargar después de parches-gallery.js, antes de </body>.
+   parches-style.js v3
+   - Galería desktop y mobile: celdas cuadradas, imagen contenida
+   - Mobile: legibilidad de botones + botón "Recortar lienzo al contenido"
+   - Fix para usar position:absolute en imágenes (evita superposición)
+   Cargar en index.html y mobile.html, antes de </body>.
    ============================================================ */
 (function () {
   'use strict';
-
   var isMobilePage = !!document.getElementById('editor-iframe');
 
   function injectStyles() {
-    if (document.getElementById('__ehStyleV5')) return;
+    if (document.getElementById('__ehStyleV6')) return;
     var st = document.createElement('style');
-    st.id = '__ehStyleV5';
+    st.id = '__ehStyleV6';
     st.textContent = [
-      /* ===== Galería desktop: tarjetas cuadradas, imagen completa ===== */
+      /* ===== Galería DESKTOP: tarjetas cuadradas, imagen contenida ===== */
       '#imgbb-designs-grid{',
       '  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important;',
       '  gap: 10px !important;',
@@ -24,73 +23,108 @@
       '}',
       '#imgbb-designs-grid .gal-item{',
       '  aspect-ratio: 1 / 1 !important;',
-      '  padding: 6px !important;',
+      '  padding: 0 !important;',
       '  border-radius: 10px !important;',
-      '  display: flex !important;',
-      '  flex-direction: column !important;',
+      '  display: block !important;',
       '  overflow: hidden !important;',
+      '  position: relative !important;',
       '  min-width: 0 !important;',
       '}',
-      '#imgbb-designs-grid .gal-item > div{',
-      '  flex: 1 1 auto !important;',
-      '  min-height: 0 !important;',
-      '  width: 100% !important;',
+      '#imgbb-designs-grid .gal-item > div:first-of-type{',
+      '  position: absolute !important;',
+      '  top: 4px !important;',
+      '  left: 4px !important;',
+      '  right: 4px !important;',
+      '  bottom: 26px !important;',
+      '  width: auto !important;',
       '  height: auto !important;',
       '  aspect-ratio: auto !important;',
       '  background: #0f172a !important;',
       '  border-radius: 8px !important;',
       '  overflow: hidden !important;',
-      '  display: flex !important;',
-      '  align-items: center !important;',
-      '  justify-content: center !important;',
-      '  position: relative !important;',
-      '  padding: 4px !important;',
-      '  box-sizing: border-box !important;',
+      '  display: block !important;',
+      '  padding: 0 !important;',
       '}',
       '#imgbb-designs-grid .gal-item img{',
-      '  width: 100% !important;',
-      '  height: 100% !important;',
+      '  position: absolute !important;',
+      '  top: 6px !important;',
+      '  left: 6px !important;',
+      '  right: 6px !important;',
+      '  bottom: 6px !important;',
+      '  width: auto !important;',
+      '  height: auto !important;',
       '  object-fit: contain !important;',
       '  background: transparent !important;',
       '  display: block !important;',
       '  opacity: 1 !important;',
       '}',
       '#imgbb-designs-grid .gal-item small{',
-      '  margin-top: 4px !important;',
+      '  position: absolute !important;',
+      '  bottom: 0 !important;',
+      '  left: 0 !important;',
+      '  right: 0 !important;',
+      '  margin: 0 !important;',
+      '  padding: 4px 6px !important;',
       '  font-size: 0.66rem !important;',
       '  color: #9ab0cf !important;',
-      '  flex-shrink: 0 !important;',
+      '  text-align: center !important;',
       '  overflow: hidden !important;',
       '  text-overflow: ellipsis !important;',
       '  white-space: nowrap !important;',
+      '  background: rgba(15,23,42,0.85) !important;',
+      '  border-radius: 0 0 10px 10px !important;',
       '}',
 
-      /* ===== Galería mobile ===== */
+      /* ===== Galería MOBILE: celdas cuadradas, imagen contenida ===== */
       '#gal-grid{',
       '  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)) !important;',
       '  gap: 8px !important;',
       '  padding: 10px 12px !important;',
       '}',
       '#gal-grid .gi{',
-      '  display: flex !important;',
-      '  align-items: center !important;',
-      '  justify-content: center !important;',
-      '  padding: 4px !important;',
+      '  aspect-ratio: 1 / 1 !important;',
+      '  display: block !important;',
+      '  position: relative !important;',
+      '  overflow: hidden !important;',
+      '  padding: 0 !important;',
       '  box-sizing: border-box !important;',
+      '  background: #0f172a !important;',
       '}',
       '#gal-grid .gi img{',
-      '  width: 100% !important;',
-      '  height: 100% !important;',
+      '  position: absolute !important;',
+      '  top: 4px !important;',
+      '  left: 4px !important;',
+      '  right: 4px !important;',
+      '  bottom: 22px !important;',
+      '  width: auto !important;',
+      '  height: auto !important;',
       '  object-fit: contain !important;',
       '  background: transparent !important;',
+      '  display: block !important;',
+      '  opacity: 1 !important;',
+      '  transition: opacity 0.2s !important;',
       '}',
       '#gal-grid .gi-name{',
+      '  position: absolute !important;',
+      '  left: 0 !important;',
+      '  right: 0 !important;',
+      '  bottom: 0 !important;',
+      '  padding: 3px 6px !important;',
       '  font-size: 0.62rem !important;',
-      '  padding: 6px 6px 4px !important;',
-      '  background: linear-gradient(to top, rgba(0,0,0,0.95), rgba(0,0,0,0.55) 70%, transparent) !important;',
+      '  background: rgba(15,23,42,0.9) !important;',
+      '  color: #cbd5e1 !important;',
+      '  overflow: hidden !important;',
+      '  text-overflow: ellipsis !important;',
+      '  white-space: nowrap !important;',
+      '}',
+      '#gal-grid .gi-chk{',
+      '  position: absolute !important;',
+      '  top: 6px !important;',
+      '  right: 6px !important;',
+      '  z-index: 2 !important;',
       '}',
 
-      /* ===== Mobile: legibilidad de botones / nav ===== */
+      /* ===== Mobile: legibilidad de botones ===== */
       '.pill{',
       '  font-size: 0.82rem !important;',
       '  font-weight: 700 !important;',
@@ -122,8 +156,6 @@
       '#gal-imgbtn{ color: #d9b3ff !important; border-color: rgba(168,85,247,0.55) !important; }',
       '#gal-load-sel{ background: #00d4ff !important; color: #001018 !important; }',
       '#gal-clear-sel{ color: #ff7a9c !important; border-color: rgba(255,51,102,0.5) !important; }',
-
-      /* ===== Mobile: inputs y labels ===== */
       '.ni{ font-size: 0.9rem !important; padding: 12px 13px !important; }',
       '.slbl{ font-size: 0.62rem !important; color: #b4c6dd !important; }'
     ].join('\n');
@@ -157,7 +189,6 @@
           if (tb) tb.click();
         }
 
-        // Sincronizar el input de "Alto" en mobile con el nuevo valor
         setTimeout(function () {
           try {
             var mc = document.getElementById('mc');
@@ -177,7 +208,6 @@
       }
     });
 
-    // Insertar antes del botón "Auto-ordenar" (sección Optimización)
     var packBtn = document.getElementById('p-pack');
     if (packBtn && packBtn.parentNode) {
       packBtn.parentNode.insertBefore(btn, packBtn);
@@ -191,7 +221,6 @@
     injectStyles();
     if (isMobilePage) {
       injectMobileCanvasCropButton();
-      // Reintento por si la hoja se monta después
       var tries = 0;
       var iv = setInterval(function () {
         if (document.getElementById('p-autocrop-canvas')) { clearInterval(iv); return; }
@@ -201,9 +230,8 @@
     }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', run);
-  } else {
-    run();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+
+  try { window.__EH_STYLE_V6 = true; } catch (e) {}
 })();
