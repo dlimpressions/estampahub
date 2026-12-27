@@ -808,11 +808,11 @@ function fitMirror() {
 }
 function setupTouch(ec) {
 function toEditor(touch) {
-  const mr=mc.getBoundingClientRect(), er=ec.getBoundingClientRect();
-  const scx=er.width/mr.width, scy=er.height/mr.height;
-  return{
-    clientX: er.left + (touch.clientX-mr.left)*scx,
-    clientY: er.top  + (touch.clientY-mr.top )*scy
+  const mr = mc.getBoundingClientRect(), er = ec.getBoundingClientRect();
+  const scx = er.width / mr.width, scy = er.height / mr.height;  // antes: mc.width / mc.height
+  return {
+    clientX: er.left + (touch.clientX - mr.left) * scx,
+    clientY: er.top  + (touch.clientY - mr.top ) * scy
   };
 }
   function fwd(e,type) {
