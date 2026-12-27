@@ -1,8 +1,8 @@
 /* ============================================================
-   parches-effects.js v5
-   - Halftone con MODO PRENDA + MÁSCARA pintable
-   - Bordado mejorado (satín + cruzado, specular real)
-   - Contorno, Grunge, Duotono, Sombra
+   parches-effects.js v6
+   - Halftone: modo prenda negra / prenda blanca / clásico.
+     Colores cromáticos quedan SÓLIDOS, solo acromáticos se halftonean.
+   - Bordado, Contorno, Grunge, Duotono, Sombra
    - Todos preservan las dimensiones del diseño
    ============================================================ */
 (function () {
@@ -22,20 +22,18 @@
     ];
   }
 
-  /* ===== HALFTONE v4 (con máscara) ===== */
+  /* ===== HALFTONE v5 — modo prenda con detección de color ===== */
   function applyHalftone(img, params) {
-    var size        = Math.max(4, Math.round(params.size || 10));
-    var angle       = ((params.angle || 45) * Math.PI) / 180;
-    var shape       = params.shape || 'circle';
-    var garment     = params.garmentMode || 'all';
-    var solidCutoff = Math.max(0.5, Math.min(1, params.solidCutoff != null ? params.solidCutoff : 0.85));
-    var emptyCutoff = Math.max(0, Math.min(0.5, params.emptyCutoff != null ? params.emptyCutoff : 0.15));
-    var inkMode     = params.inkMode || 'auto';
-    var inkColor    = params.inkColor || '#000000';
-    var bgMode      = params.bgMode || 'transparent';
-    var bgColor     = params.bgColor || '#ffffff';
-    var contrast    = Math.max(0.5, Math.min(2.5, params.contrast || 1));
-    var maskCanvas  = params.maskCanvas || null;
+    var size         = Math.max(4, Math.round(params.size || 10));
+    var angle        = ((params.angle || 45) * Math.PI) / 180;
+    var shape        = params.shape || 'circle';
+    var garment      = params.garmentMode || 'all'; // 'all' | 'black' | 'white'
+    var solidCutoff  = Math.max(0.5, Math.min(1, params.solidCutoff != null ? params.solidCutoff : 0.85));
+    var emptyCutoff  = Math.max(0, Math.min(0.5, params.emptyCutoff != null ? params.emptyCutoff : 0.15));
+    var satThreshold = Math.max(0.05, Math.min(0.5, params.satThreshold != null ? params.satThreshold : 0.15));
+    var inkMode      = params.inkMode || 'auto';
+    var inkColor     = params.inkColor || '#000000';
+    var contrast     = Math.max(0.5, Math.min(2.5, params.contrast || 1));
 
     var w = img.naturalWidth || img.width;
     var h = img.naturalHeight || img.height;
@@ -46,20 +44,16 @@
     sctx.drawImage(img, 0, 0);
     var srcData = getImgData(sctx, w, h).data;
 
-    var halftoneCanvas = document.createElement('canvas');
-    halftoneCanvas.width = w; halftoneCanvas.height = h;
-    var octx = halftoneCanvas.getContext('2d');
-
-    if (garment === 'all' && bgMode === 'solid') {
-      octx.fillStyle = bgColor;
-      octx.fillRect(0, 0, w, h);
-    }
+    var out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    var octx = out.getContext('2d');
 
     var cosA = Math.cos(angle), sinA = Math.sin(angle);
     var diag = Math.ceil(Math.sqrt(w * w + h * h));
     var half = size / 2;
     var inkRgb = hexToRgb(inkColor);
     var sampleR = Math.max(2, Math.floor(size / 3));
+    var chromaThreshold = satThreshold * 255;
 
     function sampleColor(px, py, radius) {
       var sumR = 0, sumG = 0, sumB = 0, sumA = 0, count = 0;
@@ -98,98 +92,84 @@
         var sample = sampleColor(canvasCx, canvasCy, sampleR);
         if (!sample) continue;
 
+        // Saturación cromática (diferencia max-min)
+        var maxC = Math.max(sample.r, sample.g, sample.b);
+        var minC = Math.min(sample.r, sample.g, sample.b);
+        var chroma = maxC - minC;
+        var isAchromatic = chroma <= chromaThreshold;
+
+        // Luminosidad
         var lum = (0.299 * sample.r + 0.587 * sample.g + 0.114 * sample.b) / 255;
         lum = 0.5 + (lum - 0.5) * contrast;
         lum = Math.max(0, Math.min(1, lum));
 
-        var inkDensity = (garment === 'black') ? lum : (1 - lum);
-
+        // Color de relleno
         var fillR, fillG, fillB;
         if (inkMode === 'auto') {
           var sr = sample.r, sg = sample.g, sb = sample.b;
           var l2 = 0.299 * sr + 0.587 * sg + 0.114 * sb;
-          var sat = 1.35;
-          fillR = Math.min(255, l2 + (sr - l2) * sat);
-          fillG = Math.min(255, l2 + (sg - l2) * sat);
-          fillB = Math.min(255, l2 + (sb - l2) * sat);
+          var satBoost = 1.35;
+          fillR = Math.min(255, l2 + (sr - l2) * satBoost);
+          fillG = Math.min(255, l2 + (sg - l2) * satBoost);
+          fillB = Math.min(255, l2 + (sb - l2) * satBoost);
         } else {
           fillR = inkRgb[0]; fillG = inkRgb[1]; fillB = inkRgb[2];
         }
         octx.fillStyle = 'rgba(' + Math.round(fillR) + ',' + Math.round(fillG) + ',' + Math.round(fillB) + ',' + sample.a.toFixed(2) + ')';
 
+        function drawSolid() {
+          octx.fillRect(pcx - half, pcy - half, size, size);
+        }
+        function drawDot(frac) {
+          frac = Math.max(0, Math.min(1, frac));
+          if (shape === 'circle') {
+            var r = half * Math.sqrt(frac);
+            if (r < 0.4) return;
+            octx.beginPath();
+            octx.arc(pcx, pcy, r, 0, Math.PI * 2);
+            octx.fill();
+          } else {
+            var side = size * Math.sqrt(frac);
+            if (side < 0.8) return;
+            octx.fillRect(pcx - side / 2, pcy - side / 2, side, side);
+          }
+        }
+
+        // Modo clásico: todo el diseño con halftone
         if (garment === 'all') {
-          if (inkDensity < 0.04) continue;
-          var areaFracAll = inkDensity;
-          if (shape === 'circle') {
-            var rA = half * Math.sqrt(areaFracAll);
-            octx.beginPath();
-            octx.arc(pcx, pcy, rA, 0, Math.PI * 2);
-            octx.fill();
-          } else {
-            var sideA = size * Math.sqrt(areaFracAll);
-            octx.fillRect(pcx - sideA / 2, pcy - sideA / 2, sideA, sideA);
-          }
+          var inkDensityAll = 1 - lum;
+          if (inkDensityAll < 0.04) continue;
+          drawDot(inkDensityAll);
           continue;
         }
 
-        if (inkDensity < emptyCutoff) continue;
-
-        if (inkDensity >= solidCutoff) {
-          if (shape === 'circle') {
-            octx.beginPath();
-            octx.arc(pcx, pcy, half, 0, Math.PI * 2);
-            octx.fill();
-          } else {
-            octx.fillRect(pcx - half, pcy - half, size, size);
-          }
+        // Modo prenda: colores cromáticos quedan SÓLIDOS
+        if (!isAchromatic) {
+          drawSolid();
           continue;
         }
 
-        var normDensity = (inkDensity - emptyCutoff) / (solidCutoff - emptyCutoff);
-        normDensity = Math.max(0, Math.min(1, normDensity));
-
-        if (shape === 'circle') {
-          var rH = half * Math.sqrt(normDensity);
-          if (rH < 0.4) continue;
-          octx.beginPath();
-          octx.arc(pcx, pcy, rH, 0, Math.PI * 2);
-          octx.fill();
+        // Acromático en modo prenda
+        var achromDensity;
+        if (garment === 'black') {
+          // Prenda negra: oscuro = transparente (tela se ve), claro = sólido
+          achromDensity = lum;
         } else {
-          var sideH = size * Math.sqrt(normDensity);
-          if (sideH < 0.8) continue;
-          octx.fillRect(pcx - sideH / 2, pcy - sideH / 2, sideH, sideH);
+          // Prenda blanca: claro = transparente (tela se ve), oscuro = sólido
+          achromDensity = 1 - lum;
         }
+
+        if (achromDensity < emptyCutoff) continue;
+        if (achromDensity >= solidCutoff) {
+          drawSolid();
+          continue;
+        }
+
+        var normDensity = (achromDensity - emptyCutoff) / (solidCutoff - emptyCutoff);
+        drawDot(normDensity);
       }
     }
     octx.restore();
-
-    if (!maskCanvas) return halftoneCanvas;
-
-    var out = document.createElement('canvas');
-    out.width = w; out.height = h;
-    var outCtx = out.getContext('2d');
-    outCtx.imageSmoothingEnabled = false;
-
-    // Capa 1: original en zonas NO pintadas
-    var l1 = document.createElement('canvas');
-    l1.width = w; l1.height = h;
-    var l1ctx = l1.getContext('2d');
-    l1ctx.imageSmoothingEnabled = false;
-    l1ctx.drawImage(img, 0, 0);
-    l1ctx.globalCompositeOperation = 'destination-out';
-    l1ctx.drawImage(maskCanvas, 0, 0, w, h);
-
-    // Capa 2: halftone en zonas pintadas
-    var l2 = document.createElement('canvas');
-    l2.width = w; l2.height = h;
-    var l2ctx = l2.getContext('2d');
-    l2ctx.imageSmoothingEnabled = false;
-    l2ctx.drawImage(halftoneCanvas, 0, 0);
-    l2ctx.globalCompositeOperation = 'destination-in';
-    l2ctx.drawImage(maskCanvas, 0, 0, w, h);
-
-    outCtx.drawImage(l1, 0, 0);
-    outCtx.drawImage(l2, 0, 0);
     return out;
   }
 
@@ -255,7 +235,7 @@
     return out;
   }
 
-  /* ===== BORDADO v3 (specular real) ===== */
+  /* ===== BORDADO ===== */
   function applyEmbroidery(img, params) {
     var stitchSize = Math.max(3, Math.round(params.stitchSize || 8));
     var angle = ((params.angle || 45) * Math.PI) / 180;
@@ -569,29 +549,26 @@
   var EFFECT_UI = {
     halftone: {
       label: '🔘 Semitonos',
-      hasMask: true,
-      hint: 'En modo prenda, las zonas del color de la prenda se vuelven transparentes. Pinta una máscara para aplicar el efecto solo en algunas zonas.',
+      hint: 'Prenda negra: solo se aplica halftone a los colores negros/oscuros, el resto de colores queda sólido. Prenda blanca: solo a los blancos/claros.',
       fields: [
-        { name: 'garmentMode', label: 'Tipo de aplicación', type: 'select', value: 'all',
+        { name: 'garmentMode', label: 'Tipo de aplicación', type: 'select', value: 'black',
           options: [
-            { value: 'all',   label: 'Todo el diseño (halftone clásico)' },
-            { value: 'black', label: 'Prenda negra (solo zonas oscuras)' },
-            { value: 'white', label: 'Prenda blanca (solo zonas claras)' }
+            { value: 'black', label: 'Prenda negra — solo oscuros' },
+            { value: 'white', label: 'Prenda blanca — solo claros' },
+            { value: 'all',   label: 'Clásico — todo el diseño' }
           ]
         },
-        { name: 'size',        label: 'Tamaño de punto (px)', type: 'range', min: 4, max: 20, step: 1, value: 10 },
-        { name: 'angle',       label: 'Ángulo (°)',           type: 'range', min: 0, max: 90, step: 5, value: 45 },
-        { name: 'shape',       label: 'Forma', type: 'select', value: 'circle',
+        { name: 'size',         label: 'Tamaño de punto (px)',   type: 'range', min: 4, max: 20, step: 1, value: 10 },
+        { name: 'angle',        label: 'Ángulo (°)',             type: 'range', min: 0, max: 90, step: 5, value: 45 },
+        { name: 'shape',        label: 'Forma', type: 'select', value: 'circle',
           options: [{ value: 'circle', label: 'Círculo' }, { value: 'square', label: 'Cuadrado' }] },
-        { name: 'solidCutoff', label: 'Zona sólida desde (0–1)', type: 'range', min: 0.5, max: 1, step: 0.05, value: 0.85 },
-        { name: 'emptyCutoff', label: 'Zona vacía hasta (0–1)',  type: 'range', min: 0, max: 0.5, step: 0.05, value: 0.15 },
-        { name: 'contrast',    label: 'Contraste', type: 'range', min: 0.5, max: 2.5, step: 0.1, value: 1.0 },
-        { name: 'inkMode',     label: 'Color de tinta', type: 'select', value: 'auto',
+        { name: 'satThreshold', label: 'Sensibilidad al color (0–0.5)', type: 'range', min: 0.05, max: 0.5, step: 0.05, value: 0.15 },
+        { name: 'solidCutoff',  label: 'Zona sólida desde (0.5–1)',    type: 'range', min: 0.5, max: 1,   step: 0.05, value: 0.85 },
+        { name: 'emptyCutoff',  label: 'Zona vacía hasta (0–0.5)',     type: 'range', min: 0,   max: 0.5, step: 0.05, value: 0.15 },
+        { name: 'contrast',     label: 'Contraste',                    type: 'range', min: 0.5, max: 2.5, step: 0.1,  value: 1.0 },
+        { name: 'inkMode',      label: 'Color de tinta', type: 'select', value: 'auto',
           options: [{ value: 'auto', label: 'Automático (color del diseño)' }, { value: 'mono', label: 'Monocromo' }] },
-        { name: 'inkColor',    label: 'Tinta (si monocromo)', type: 'color', value: '#000000' },
-        { name: 'bgMode',      label: 'Fondo (solo "Todo")', type: 'select', value: 'transparent',
-          options: [{ value: 'transparent', label: 'Transparente' }, { value: 'solid', label: 'Sólido' }] },
-        { name: 'bgColor',     label: 'Color de fondo', type: 'color', value: '#ffffff' }
+        { name: 'inkColor',     label: 'Tinta (si monocromo)', type: 'color', value: '#000000' }
       ]
     },
     outline: {
@@ -663,167 +640,6 @@
     document.head.appendChild(st);
   }
 
-  /* ===== Editor de máscara (pintar zonas) ===== */
-  function openMaskEditor(img, currentMask, onSave) {
-    injectStyles();
-    var maxW = Math.min(window.innerWidth - 40, 900);
-    var maxH = Math.min(window.innerHeight - 260, 680);
-    var imgW = img.naturalWidth || img.width;
-    var imgH = img.naturalHeight || img.height;
-    var scale = Math.min(maxW / imgW, maxH / imgH, 1);
-    var dispW = Math.max(100, Math.round(imgW * scale));
-    var dispH = Math.max(100, Math.round(imgH * scale));
-
-    var modal = document.createElement('div');
-    modal.className = 'ef-modal';
-    modal.id = 'ef-mask-modal';
-    modal.innerHTML =
-      '<div class="ef-modal-card" style="width:min(940px,96vw);max-width:940px;">' +
-        '<h3>✏️ Editar máscara de semitonos</h3>' +
-        '<div class="ef-hint">Pinta (verde) las zonas donde quieres aplicar el semitono. Las zonas sin pintar quedan como el diseño original.</div>' +
-        '<div style="text-align:center;">' +
-          '<div style="position:relative;display:inline-block;line-height:0;background:#0f172a;border:1px solid rgba(0,212,255,.3);border-radius:8px;overflow:hidden;">' +
-            '<img id="ef-mask-src" style="display:block;width:' + dispW + 'px;height:' + dispH + 'px;max-width:none;user-select:none;" draggable="false">' +
-            '<canvas id="ef-mask-canvas" width="' + dispW + '" height="' + dispH + '" style="position:absolute;left:0;top:0;cursor:crosshair;touch-action:none;opacity:0.55;"></canvas>' +
-          '</div>' +
-        '</div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px;">' +
-          '<label style="display:flex;align-items:center;gap:6px;font-size:.85rem;color:#a0b0cc;font-family:\'DM Mono\',monospace;">' +
-            'Pincel' +
-            '<input type="range" id="ef-brush-size" min="8" max="140" value="40" style="width:110px;accent-color:#00d4ff;">' +
-            '<span id="ef-brush-size-val" style="color:#00d4ff;min-width:24px;text-align:right;">40</span>' +
-          '</label>' +
-          '<label style="display:flex;align-items:center;gap:6px;font-size:.85rem;color:#a0b0cc;font-family:\'DM Mono\',monospace;cursor:pointer;">' +
-            '<input type="checkbox" id="ef-mask-erase" style="accent-color:#f43f5e;">' +
-            'Borrador' +
-          '</label>' +
-          '<button type="button" class="ef-btn" id="ef-mask-clear">Limpiar</button>' +
-          '<button type="button" class="ef-btn" id="ef-mask-invert">Invertir</button>' +
-          '<span style="flex:1;"></span>' +
-          '<button type="button" class="ef-btn" id="ef-mask-cancel">Cancelar</button>' +
-          '<button type="button" class="ef-btn primary" id="ef-mask-save">Guardar máscara</button>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(modal);
-
-    var srcEl = modal.querySelector('#ef-mask-src');
-    var maskCanvas = modal.querySelector('#ef-mask-canvas');
-    var maskCtx = maskCanvas.getContext('2d');
-
-    var tmp = document.createElement('canvas');
-    tmp.width = dispW; tmp.height = dispH;
-    tmp.getContext('2d').drawImage(img, 0, 0, dispW, dispH);
-    srcEl.src = tmp.toDataURL('image/png');
-
-    if (currentMask) {
-      try { maskCtx.drawImage(currentMask, 0, 0, dispW, dispH); } catch (e) {}
-    }
-
-    var painting = false;
-    var brushSize = 40;
-    var eraseMode = false;
-    var lastPos = null;
-
-    function getPos(e) {
-      var rect = maskCanvas.getBoundingClientRect();
-      var cx, cy;
-      if (e.touches && e.touches.length) { cx = e.touches[0].clientX; cy = e.touches[0].clientY; }
-      else { cx = e.clientX; cy = e.clientY; }
-      return {
-        x: (cx - rect.left) * (maskCanvas.width / rect.width),
-        y: (cy - rect.top) * (maskCanvas.height / rect.height)
-      };
-    }
-    function paintLine(from, to) {
-      if (!from || !to) return;
-      maskCtx.save();
-      maskCtx.globalCompositeOperation = eraseMode ? 'destination-out' : 'source-over';
-      maskCtx.strokeStyle = '#00ff9f';
-      maskCtx.fillStyle = '#00ff9f';
-      maskCtx.lineWidth = brushSize;
-      maskCtx.lineCap = 'round';
-      maskCtx.lineJoin = 'round';
-      maskCtx.beginPath();
-      maskCtx.moveTo(from.x, from.y);
-      maskCtx.lineTo(to.x, to.y);
-      maskCtx.stroke();
-      maskCtx.beginPath();
-      maskCtx.arc(to.x, to.y, brushSize / 2, 0, Math.PI * 2);
-      maskCtx.fill();
-      maskCtx.restore();
-    }
-    function onStart(e) {
-      e.preventDefault();
-      painting = true;
-      var pos = getPos(e);
-      lastPos = pos;
-      paintLine(pos, pos);
-    }
-    function onMove(e) {
-      if (!painting) return;
-      e.preventDefault();
-      var pos = getPos(e);
-      paintLine(lastPos, pos);
-      lastPos = pos;
-    }
-    function onEnd() { painting = false; lastPos = null; }
-
-    maskCanvas.addEventListener('mousedown', onStart);
-    maskCanvas.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onEnd);
-    maskCanvas.addEventListener('touchstart', onStart, { passive: false });
-    maskCanvas.addEventListener('touchmove', onMove, { passive: false });
-    window.addEventListener('touchend', onEnd);
-
-    modal.querySelector('#ef-brush-size').addEventListener('input', function () {
-      brushSize = parseInt(this.value, 10);
-      modal.querySelector('#ef-brush-size-val').textContent = brushSize;
-    });
-    modal.querySelector('#ef-mask-erase').addEventListener('change', function () {
-      eraseMode = this.checked;
-    });
-    modal.querySelector('#ef-mask-clear').addEventListener('click', function () {
-      maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
-    });
-    modal.querySelector('#ef-mask-invert').addEventListener('click', function () {
-      var imgData = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
-      var d = imgData.data;
-      for (var i = 0; i < d.length; i += 4) {
-        if (d[i + 3] > 128) {
-          d[i + 3] = 0;
-        } else {
-          d[i] = 0; d[i + 1] = 255; d[i + 2] = 159; d[i + 3] = 255;
-        }
-      }
-      maskCtx.putImageData(imgData, 0, 0);
-    });
-    modal.querySelector('#ef-mask-cancel').addEventListener('click', function () {
-      modal.remove();
-    });
-    modal.querySelector('#ef-mask-save').addEventListener('click', function () {
-      var imgData = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height).data;
-      var hasPaint = false;
-      for (var i = 3; i < imgData.length; i += 4) {
-        if (imgData[i] > 128) { hasPaint = true; break; }
-      }
-      if (!hasPaint) {
-        onSave(null);
-      } else {
-        var fullMask = document.createElement('canvas');
-        fullMask.width = imgW;
-        fullMask.height = imgH;
-        var fmctx = fullMask.getContext('2d');
-        fmctx.imageSmoothingEnabled = false;
-        fmctx.drawImage(maskCanvas, 0, 0, imgW, imgH);
-        onSave(fullMask);
-      }
-      modal.remove();
-    });
-    modal.addEventListener('click', function (e) {
-      if (e.target === modal) modal.remove();
-    });
-  }
-
   function openParamsModal(type, currentParams) {
     injectStyles();
     var ui = EFFECT_UI[type];
@@ -866,20 +682,6 @@
           '<button type="button" class="ef-btn" data-preset="cross_fine">✖️ Cross fino</button>' +
         '</div>';
     }
-    var maskHtml = '';
-    if (ui.hasMask) {
-      maskHtml =
-        '<div class="ef-mask-section" style="margin-top:12px;padding:10px;border:1px dashed rgba(0,212,255,.3);border-radius:8px;">' +
-          '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">' +
-            '<span style="font-size:.85rem;color:#a0b0cc;font-family:\'DM Mono\',monospace;">Máscara (opcional)</span>' +
-            '<span id="ef-mask-status" style="font-size:.72rem;color:#00d4ff;margin-left:auto;"></span>' +
-          '</div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-            '<button type="button" class="ef-btn" id="ef-mask-edit-btn">✏️ Editar máscara</button>' +
-            '<button type="button" class="ef-btn danger" id="ef-mask-clear-btn" style="display:none;">🗑 Quitar máscara</button>' +
-          '</div>' +
-        '</div>';
-    }
 
     var d = getSelected();
     var hasCurrent = d && d.effects && d.effects.find(function (e) { return e.type === type; });
@@ -890,7 +692,6 @@
         hintHtml +
         presetsHtml +
         fieldsHtml +
-        maskHtml +
         '<div class="ef-actions">' +
           (hasCurrent ? '<button type="button" class="ef-btn danger" id="ef-remove-btn">Quitar efecto</button>' : '') +
           '<button type="button" class="ef-btn" id="ef-cancel-btn">Cancelar</button>' +
@@ -907,7 +708,6 @@
       }
     });
 
-    // Presets de bordado
     if (ui.hasPresets) {
       var presetsMap = {
         parche_satin:  { style: 'satin', stitchSize: 6,  angle: 0,  depth: 8, intensity: 90, gapEvery: 4, lightAngle: 225 },
@@ -931,40 +731,6 @@
       });
     }
 
-    // Máscara: acciones
-    if (ui.hasMask) {
-      var maskEditBtn = modal.querySelector('#ef-mask-edit-btn');
-      var maskClearBtn = modal.querySelector('#ef-mask-clear-btn');
-      var maskStatus = modal.querySelector('#ef-mask-status');
-      var updateMaskUI = function () {
-        if (params.maskCanvas) {
-          maskStatus.textContent = '✓ Máscara activa';
-          maskStatus.style.color = '#00ff9f';
-          maskClearBtn.style.display = 'inline-block';
-        } else {
-          maskStatus.textContent = 'Sin máscara';
-          maskStatus.style.color = '#a0b0cc';
-          maskClearBtn.style.display = 'none';
-        }
-      };
-      updateMaskUI();
-
-      maskEditBtn.addEventListener('click', function () {
-        var d3 = getSelected();
-        if (!d3) { alert('Selecciona un diseño primero'); return; }
-        var baseImg = d3._sourceImage || (isMobileDesign(d3) ? d3.imageOriginal : d3.image);
-        if (!baseImg) { alert('No hay imagen base'); return; }
-        openMaskEditor(baseImg, params.maskCanvas || null, function (newMask) {
-          params.maskCanvas = newMask;
-          updateMaskUI();
-        });
-      });
-      maskClearBtn.addEventListener('click', function () {
-        params.maskCanvas = null;
-        updateMaskUI();
-      });
-    }
-
     modal.querySelector('#ef-apply-btn').addEventListener('click', function () {
       var finalParams = {};
       ui.fields.forEach(function (f) {
@@ -972,9 +738,6 @@
         if (!inp) return;
         finalParams[f.name] = f.type === 'range' ? parseFloat(inp.value) : inp.value;
       });
-      if (ui.hasMask && params.maskCanvas) {
-        finalParams.maskCanvas = params.maskCanvas;
-      }
       var d2 = getSelected();
       if (!d2) { alert('Selecciona un diseño primero'); return; }
       var btn = modal.querySelector('#ef-apply-btn');
