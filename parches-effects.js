@@ -1,9 +1,7 @@
 /* ============================================================
-   parches-effects.js v3
-   - Halftone: puntos por área, tinta mono/fondo, contraste, cuadrado/círculo
-   - Bordado: puntadas con relieve real (satín + cruzado)
-   - Contorno: stroke interno (sin cambiar dimensiones)
-   - Sombra: recortada al bbox (sin cambiar dimensiones)
+   parches-effects.js v4
+   - Halftone con MODO PRENDA (negra/blanca/todo)
+   - Bordado, Contorno, Grunge, Duotono, Sombra
    - Todos preservan las dimensiones del diseño
    ============================================================ */
 (function () {
@@ -23,16 +21,19 @@
     ];
   }
 
-  /* ===== HALFTONE v2 ===== */
+  /* ===== HALFTONE v3 — con modo prenda ===== */
   function applyHalftone(img, params) {
-    var size     = Math.max(4, Math.round(params.size || 10));
-    var angle    = ((params.angle || 45) * Math.PI) / 180;
-    var shape    = params.shape || 'circle';
-    var inkMode  = params.inkMode || 'auto';
-    var inkColor = params.inkColor || '#000000';
-    var bgMode   = params.bgMode || 'transparent';
-    var bgColor  = params.bgColor || '#ffffff';
-    var contrast = Math.max(0.5, Math.min(2.5, params.contrast || 1));
+    var size       = Math.max(4, Math.round(params.size || 10));
+    var angle      = ((params.angle || 45) * Math.PI) / 180;
+    var shape      = params.shape || 'circle';
+    var garment    = params.garmentMode || 'all';
+    var solidCutoff= Math.max(0.5, Math.min(1, params.solidCutoff != null ? params.solidCutoff : 0.85));
+    var emptyCutoff= Math.max(0, Math.min(0.5, params.emptyCutoff != null ? params.emptyCutoff : 0.15));
+    var inkMode    = params.inkMode || 'auto';
+    var inkColor   = params.inkColor || '#000000';
+    var bgMode     = params.bgMode || 'transparent';
+    var bgColor    = params.bgColor || '#ffffff';
+    var contrast   = Math.max(0.5, Math.min(2.5, params.contrast || 1));
 
     var w = img.naturalWidth || img.width;
     var h = img.naturalHeight || img.height;
@@ -47,13 +48,13 @@
     out.width = w; out.height = h;
     var octx = out.getContext('2d');
 
-    if (bgMode === 'solid') {
+    // Fondo solo en modo "all"
+    if (garment === 'all' && bgMode === 'solid') {
       octx.fillStyle = bgColor;
       octx.fillRect(0, 0, w, h);
     }
 
     var cosA = Math.cos(angle), sinA = Math.sin(angle);
-    var cx = w / 2, cy = h / 2;
     var diag = Math.ceil(Math.sqrt(w * w + h * h));
     var half = size / 2;
     var inkRgb = hexToRgb(inkColor);
@@ -89,7 +90,6 @@
       for (var gx = -diag; gx < diag; gx += size) {
         var pcx = gx + half;
         var pcy = gy + half;
-        // Posición real en canvas (inversa de la rotación)
         var dx = pcx - w / 2, dy = pcy - h / 2;
         var canvasCx = dx * cosA - dy * sinA + w / 2;
         var canvasCy = dx * sinA + dy * cosA + h / 2;
@@ -101,33 +101,71 @@
         lum = 0.5 + (lum - 0.5) * contrast;
         lum = Math.max(0, Math.min(1, lum));
 
-        var areaFrac = 1 - lum;
-        if (areaFrac < 0.04) continue;
+        // Densidad de tinta según modo
+        //   all   : 1 - lum (clásico: oscuro = más tinta)
+        //   white : 1 - lum (mismo cálculo; los muy claros se omiten)
+        //   black : lum     (invertido: oscuro = menos tinta, la prenda se ve)
+        var inkDensity = (garment === 'black') ? lum : (1 - lum);
 
-        // Boost de saturación para colores vivos
-        var sr = sample.r, sg = sample.g, sb = sample.b;
+        // Color de la tinta/dot
+        var fillR, fillG, fillB;
         if (inkMode === 'auto') {
+          var sr = sample.r, sg = sample.g, sb = sample.b;
           var l2 = 0.299 * sr + 0.587 * sg + 0.114 * sb;
           var sat = 1.35;
-          sr = Math.min(255, l2 + (sr - l2) * sat);
-          sg = Math.min(255, l2 + (sg - l2) * sat);
-          sb = Math.min(255, l2 + (sb - l2) * sat);
+          fillR = Math.min(255, l2 + (sr - l2) * sat);
+          fillG = Math.min(255, l2 + (sg - l2) * sat);
+          fillB = Math.min(255, l2 + (sb - l2) * sat);
+        } else {
+          fillR = inkRgb[0]; fillG = inkRgb[1]; fillB = inkRgb[2];
+        }
+        octx.fillStyle = 'rgba(' + Math.round(fillR) + ',' + Math.round(fillG) + ',' + Math.round(fillB) + ',' + sample.a.toFixed(2) + ')';
+
+        if (garment === 'all') {
+          // Modo clásico: siempre halftone, sin cutoffs (preserva comportamiento)
+          if (inkDensity < 0.04) continue;
+          var areaFracAll = inkDensity;
+          if (shape === 'circle') {
+            var rA = half * Math.sqrt(areaFracAll);
+            octx.beginPath();
+            octx.arc(pcx, pcy, rA, 0, Math.PI * 2);
+            octx.fill();
+          } else {
+            var sideA = size * Math.sqrt(areaFracAll);
+            octx.fillRect(pcx - sideA / 2, pcy - sideA / 2, sideA, sideA);
+          }
+          continue;
         }
 
-        var alpha = sample.a;
+        // Modo prenda: 3 zonas (vacía / halftone / sólida)
+        if (inkDensity < emptyCutoff) continue; // vacía → transparente (tela)
+
+        if (inkDensity >= solidCutoff) {
+          // sólida → color completo
+          if (shape === 'circle') {
+            octx.beginPath();
+            octx.arc(pcx, pcy, half, 0, Math.PI * 2);
+            octx.fill();
+          } else {
+            octx.fillRect(pcx - half, pcy - half, size, size);
+          }
+          continue;
+        }
+
+        // Transición → halftone con densidad normalizada
+        var normDensity = (inkDensity - emptyCutoff) / (solidCutoff - emptyCutoff);
+        normDensity = Math.max(0, Math.min(1, normDensity));
 
         if (shape === 'circle') {
-          var r = half * Math.sqrt(areaFrac);
-          if (inkMode === 'auto') octx.fillStyle = 'rgba(' + Math.round(sr) + ',' + Math.round(sg) + ',' + Math.round(sb) + ',' + alpha.toFixed(2) + ')';
-          else octx.fillStyle = 'rgba(' + inkRgb[0] + ',' + inkRgb[1] + ',' + inkRgb[2] + ',' + alpha.toFixed(2) + ')';
+          var rH = half * Math.sqrt(normDensity);
+          if (rH < 0.4) continue;
           octx.beginPath();
-          octx.arc(pcx, pcy, r, 0, Math.PI * 2);
+          octx.arc(pcx, pcy, rH, 0, Math.PI * 2);
           octx.fill();
         } else {
-          var side = size * Math.sqrt(areaFrac);
-          if (inkMode === 'auto') octx.fillStyle = 'rgba(' + Math.round(sr) + ',' + Math.round(sg) + ',' + Math.round(sb) + ',' + alpha.toFixed(2) + ')';
-          else octx.fillStyle = 'rgba(' + inkRgb[0] + ',' + inkRgb[1] + ',' + inkRgb[2] + ',' + alpha.toFixed(2) + ')';
-          octx.fillRect(pcx - side / 2, pcy - side / 2, side, side);
+          var sideH = size * Math.sqrt(normDensity);
+          if (sideH < 0.8) continue;
+          octx.fillRect(pcx - sideH / 2, pcy - sideH / 2, sideH, sideH);
         }
       }
     }
@@ -135,7 +173,7 @@
     return out;
   }
 
-  /* ===== OUTLINE (inner stroke, sin padding) ===== */
+  /* ===== OUTLINE (inner stroke) ===== */
   function applyOutline(img, params) {
     var width = Math.max(1, Math.round(params.width || 5));
     var color = params.color || '#000000';
@@ -148,7 +186,6 @@
     sctx.drawImage(img, 0, 0);
     var srcData = getImgData(sctx, w, h).data;
 
-    // Integral image de transparencia
     var integral = new Int32Array((w + 1) * (h + 1));
     for (var y = 0; y < h; y++) {
       var rowSum = 0;
@@ -200,7 +237,7 @@
     return out;
   }
 
-  /* ===== BORDADO v2 ===== */
+  /* ===== BORDADO ===== */
   function applyEmbroidery(img, params) {
     var stitchSize = Math.max(3, Math.round(params.stitchSize || 6));
     var angle = ((params.angle || 45) * Math.PI) / 180;
@@ -262,7 +299,6 @@
             brightness = 0.5;
           }
         } else {
-          // Satín
           var threadPos = ((u % stitchSize) + stitchSize) % stitchSize;
           var distC = Math.abs(threadPos - stitchSize / 2);
           var norm = distC / (stitchSize / 2);
@@ -274,7 +310,6 @@
           var hl2 = Math.exp(-Math.pow((sidePos + 0.2) * 4, 2));
           brightness += hl2 * 0.35 * intensity * depthNorm;
 
-          // Corte de puntada cada 3-4 stitchSize
           var stitchLen = stitchSize * 3;
           var stitchPhase = ((v % stitchLen) + stitchLen) % stitchLen;
           var gapW = Math.max(1, stitchSize * 0.15);
@@ -287,7 +322,6 @@
         var g = Math.min(255, srcData[idx + 1] * brightness);
         var b = Math.min(255, srcData[idx + 2] * brightness);
 
-        // Boost saturación del hilo
         var lum = 0.299 * r + 0.587 * g + 0.114 * b;
         var sat = 1.0 + 0.18 * intensity;
         r = Math.min(255, lum + (r - lum) * sat);
@@ -334,7 +368,6 @@
     var sctx = sc.getContext('2d', { willReadFrequently: true });
     sctx.drawImage(img, 0, 0);
     var srcData = getImgData(sctx, w, h);
-
     var threshold = intensity * 255;
     for (var j = 0; j < srcData.data.length; j += 4) {
       if (srcData.data[j + 3] === 0) continue;
@@ -366,7 +399,7 @@
     return sc;
   }
 
-  /* ===== SOMBRA (recortada a bbox) ===== */
+  /* ===== SOMBRA ===== */
   function applyShadow(img, params) {
     var offsetX = Math.round(params.offsetX || 5);
     var offsetY = Math.round(params.offsetY || 5);
@@ -420,19 +453,16 @@
     tc.getContext('2d').drawImage(img, 0, 0, tc.width, tc.height);
     return tc;
   }
-
   function setDesignImage(d, result) {
     var isMob = isMobileDesign(d) || (window.Design && window.Design.name === 'OptimizedDesign');
     if (isMob) {
       d.imageOriginal = result;
       var thumb = makeThumb(result, THUMB_MAX);
       d.image = thumb;
-      // NO tocamos d.width/d.height (dimensiones preservadas)
       d.highResWidth = result.width || result.naturalWidth;
       d.highResHeight = result.height || result.naturalHeight;
     } else {
       d.image = result;
-      // NO tocamos d.width/d.height/aspectRatio (dimensiones preservadas)
     }
   }
   function recompute(d) {
@@ -489,18 +519,31 @@
   var EFFECT_UI = {
     halftone: {
       label: '🔘 Semitonos',
+      hint: 'En modo prenda, las zonas del color de la prenda se vuelven transparentes (la tela se ve a través). Cambia el color de fondo del lienzo (🖼 Lienzo → Color de fondo) para previsualizar cómo se verá en una prenda negra o blanca.',
       fields: [
+        { name: 'garmentMode', label: 'Tipo de aplicación', type: 'select', value: 'all',
+          options: [
+            { value: 'all',   label: 'Todo el diseño (halftone clásico)' },
+            { value: 'black', label: 'Prenda negra (solo zonas oscuras)' },
+            { value: 'white', label: 'Prenda blanca (solo zonas claras)' }
+          ]
+        },
         { name: 'size',      label: 'Tamaño de punto (px)', type: 'range', min: 4, max: 20, step: 1, value: 10 },
         { name: 'angle',     label: 'Ángulo (°)',           type: 'range', min: 0, max: 90, step: 5, value: 45 },
         { name: 'shape',     label: 'Forma', type: 'select', value: 'circle',
           options: [{ value: 'circle', label: 'Círculo' }, { value: 'square', label: 'Cuadrado' }] },
+        { name: 'solidCutoff', label: 'Zona sólida desde (0–1)', type: 'range', min: 0.5, max: 1, step: 0.05, value: 0.85,
+          onlyGarment: true },
+        { name: 'emptyCutoff', label: 'Zona vacía hasta (0–1)', type: 'range', min: 0, max: 0.5, step: 0.05, value: 0.15,
+          onlyGarment: true },
+        { name: 'contrast',  label: 'Contraste', type: 'range', min: 0.5, max: 2.5, step: 0.1, value: 1.0 },
         { name: 'inkMode',   label: 'Color de tinta', type: 'select', value: 'auto',
           options: [{ value: 'auto', label: 'Automático (color del diseño)' }, { value: 'mono', label: 'Monocromo' }] },
         { name: 'inkColor',  label: 'Tinta (si monocromo)', type: 'color', value: '#000000' },
-        { name: 'bgMode',    label: 'Fondo', type: 'select', value: 'transparent',
-          options: [{ value: 'transparent', label: 'Transparente' }, { value: 'solid', label: 'Sólido' }] },
-        { name: 'bgColor',   label: 'Color de fondo', type: 'color', value: '#ffffff' },
-        { name: 'contrast',  label: 'Contraste', type: 'range', min: 0.5, max: 2.5, step: 0.1, value: 1.0 }
+        { name: 'bgMode',    label: 'Fondo (solo "Todo")', type: 'select', value: 'transparent',
+          options: [{ value: 'transparent', label: 'Transparente' }, { value: 'solid', label: 'Sólido' }],
+          onlyAll: true },
+        { name: 'bgColor',   label: 'Color de fondo', type: 'color', value: '#ffffff', onlyAll: true }
       ]
     },
     outline: {
@@ -550,8 +593,10 @@
     st.textContent = [
       '.ef-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.75);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center}',
       '.ef-modal-card{background:#0b0d17;border:1px solid rgba(0,212,255,.4);border-radius:16px;padding:22px;width:min(430px,92vw);max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.8);color:#e2e8f0;font-family:"Exo 2",sans-serif}',
-      '.ef-modal-card h3{margin:0 0 14px;font-size:1.1rem;color:#00d4ff}',
-      '.ef-field{margin-bottom:12px}',
+      '.ef-modal-card h3{margin:0 0 10px;font-size:1.1rem;color:#00d4ff}',
+      '.ef-hint{padding:8px 10px;margin-bottom:12px;font-size:.72rem;color:#a0b0cc;background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.2);border-radius:8px;line-height:1.4}',
+      '.ef-field{margin-bottom:12px;transition:opacity .15s}',
+      '.ef-field.ef-disabled{opacity:0.35;pointer-events:none}',
       '.ef-field label{display:flex;justify-content:space-between;align-items:center;font-size:.85rem;color:#a0b0cc;margin-bottom:5px;font-family:"DM Mono",monospace}',
       '.ef-field label .ef-val{color:#00d4ff;font-weight:600}',
       '.ef-field input[type="range"]{width:100%;accent-color:#00d4ff}',
@@ -578,10 +623,14 @@
     modal.className = 'ef-modal';
     var params = Object.assign({}, currentParams || {});
     ui.fields.forEach(function (f) { if (params[f.name] === undefined) params[f.name] = f.value; });
+
     var fieldsHtml = ui.fields.map(function (f) {
       var v = params[f.name];
+      var extraAttr = '';
+      if (f.onlyGarment) extraAttr = ' data-only-garment="1"';
+      else if (f.onlyAll) extraAttr = ' data-only-all="1"';
       if (f.type === 'range') {
-        return '<div class="ef-field"><label>' + f.label +
+        return '<div class="ef-field"' + extraAttr + '><label>' + f.label +
           ' <span class="ef-val" id="ef-val-' + f.name + '">' + v + '</span></label>' +
           '<input type="range" id="ef-inp-' + f.name + '" min="' + f.min +
           '" max="' + f.max + '" step="' + f.step + '" value="' + v + '"></div>';
@@ -590,19 +639,21 @@
         var opts = (f.options || []).map(function (o) {
           return '<option value="' + o.value + '"' + (v === o.value ? ' selected' : '') + '>' + o.label + '</option>';
         }).join('');
-        return '<div class="ef-field"><label>' + f.label +
+        return '<div class="ef-field"' + extraAttr + '><label>' + f.label +
           '</label><select id="ef-inp-' + f.name + '">' + opts + '</select></div>';
       }
-      return '<div class="ef-field"><label>' + f.label +
+      return '<div class="ef-field"' + extraAttr + '><label>' + f.label +
         '</label><input type="color" id="ef-inp-' + f.name + '" value="' + v + '"></div>';
     }).join('');
 
     var d = getSelected();
     var hasCurrent = d && d.effects && d.effects.find(function (e) { return e.type === type; });
+    var hintHtml = ui.hint ? '<div class="ef-hint">' + ui.hint + '</div>' : '';
 
     modal.innerHTML =
       '<div class="ef-modal-card">' +
         '<h3>' + ui.label + '</h3>' +
+        hintHtml +
         fieldsHtml +
         '<div class="ef-actions">' +
           (hasCurrent ? '<button class="ef-btn danger" id="ef-remove-btn">Quitar efecto</button>' : '') +
@@ -612,18 +663,38 @@
       '</div>';
     document.body.appendChild(modal);
 
+    // Sliders con label dinámico
     ui.fields.forEach(function (f) {
       if (f.type === 'range') {
         var inp = modal.querySelector('#ef-inp-' + f.name);
         var lbl = modal.querySelector('#ef-val-' + f.name);
-        inp.addEventListener('input', function () { lbl.textContent = inp.value; });
+        if (inp && lbl) inp.addEventListener('input', function () { lbl.textContent = inp.value; });
       }
     });
+
+    // Mostrar/ocultar fields según garmentMode
+    if (type === 'halftone') {
+      var gmSel = modal.querySelector('#ef-inp-garmentMode');
+      if (gmSel) {
+        var updateGarmentUI = function () {
+          var isGarment = gmSel.value !== 'all';
+          modal.querySelectorAll('[data-only-garment]').forEach(function (el) {
+            el.classList.toggle('ef-disabled', !isGarment);
+          });
+          modal.querySelectorAll('[data-only-all]').forEach(function (el) {
+            el.classList.toggle('ef-disabled', isGarment);
+          });
+        };
+        gmSel.addEventListener('change', updateGarmentUI);
+        updateGarmentUI();
+      }
+    }
 
     modal.querySelector('#ef-apply-btn').addEventListener('click', function () {
       var finalParams = {};
       ui.fields.forEach(function (f) {
         var inp = modal.querySelector('#ef-inp-' + f.name);
+        if (!inp) return;
         finalParams[f.name] = f.type === 'range' ? parseFloat(inp.value) : inp.value;
       });
       var d2 = getSelected();
