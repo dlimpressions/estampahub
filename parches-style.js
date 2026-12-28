@@ -1,17 +1,19 @@
 /* ============================================================
-   parches-style.js v5
-   - Galería desktop: imagen completa (contain)
-   - Galería mobile: celdas cuadradas reales + scroll interno
-   - Mobile: legibilidad de botones + botón "Recortar lienzo al contenido"
-   - Desktop: barra de carga global + overlay spinner para galería/acciones
+   parches-style.js v7
+   - Galería mobile: celdas grandes (2 col en móvil) con aspect-ratio:1/1
+     e imagen llenando el cuadro (contain). Arregla el bug de v6 que
+     dejaba las imágenes como tiritas por culpa de ::before + height:auto.
+   - Barra de carga escritorio + overlay + botón ⏳
+   - Fix fit=cover -> fit=inside en wsrv
+   - Botón "Recortar lienzo al contenido" en mobile
    ============================================================ */
 (function () {
   'use strict';
 
-  var isMobilePage   = !!document.getElementById('editor-iframe');
+  var isMobilePage    = !!document.getElementById('editor-iframe');
   var isDesktopEditor = !isMobilePage && !!document.getElementById('canvas');
 
-  /* ===== 1) Reescribir fit=cover -> fit=inside en wsrv.nl ===== */
+  /* ===== 1) Hook fit=cover -> fit=inside ===== */
   (function patchWsrvSrc() {
     if (window.__ehWsrvFitPatched) return;
     window.__ehWsrvFitPatched = true;
@@ -34,11 +36,16 @@
 
   /* ===== 2) Estilos ===== */
   function injectStyles() {
-    if (document.getElementById('__ehStyleV8')) return;
+    // Limpiar versiones anteriores del style tag
+    try {
+      var olds = document.querySelectorAll('style[id^="__ehStyleV"]');
+      olds.forEach(function (el) { el.remove(); });
+    } catch (e) {}
+
     var st = document.createElement('style');
-    st.id = '__ehStyleV8';
+    st.id = '__ehStyleV10';
     st.textContent = [
-      /* ===== Galería DESKTOP: imagen completa ===== */
+      /* ---- Galería DESKTOP: imagen completa ---- */
       '#imgbb-designs-grid .gal-item img{',
       '  object-fit: contain !important;',
       '  object-position: center !important;',
@@ -47,12 +54,11 @@
       '#imgbb-designs-grid .gal-item > div{',
       '  background: #0f172a !important;',
       '}',
-      '#imgbb-designs-grid .gal-item small{',
-      '  color: #9ab0cf !important;',
-      '}',
 
-      /* ===== Galería MOBILE: layout + scroll correcto ===== */
+      /* ---- Galería MOBILE: celdas GRANDES y cuadradas reales ---- */
       '#gal-modal .galcard{',
+      '  height: 90vh !important;',
+      '  max-height: 90vh !important;',
       '  height: 90dvh !important;',
       '  max-height: 90dvh !important;',
       '  min-height: 0 !important;',
@@ -66,10 +72,11 @@
       '  overflow-y: auto !important;',
       '  -webkit-overflow-scrolling: touch !important;',
       '  overscroll-behavior: contain !important;',
-      '  grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)) !important;',
-      '  gap: 8px !important;',
+      '  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;',
+      '  gap: 10px !important;',
       '  padding: 10px 12px !important;',
       '  align-content: start !important;',
+      '  align-items: start !important;',
       '  display: grid !important;',
       '}',
       '#gal-grid .gi{',
@@ -77,24 +84,24 @@
       '  display: block !important;',
       '  width: 100% !important;',
       '  height: auto !important;',
-      '  aspect-ratio: auto !important;',
+      '  aspect-ratio: 1 / 1 !important;',
       '  overflow: hidden !important;',
       '  background: #0f172a !important;',
-      '  border-radius: 16px !important;',
+      '  border-radius: 14px !important;',
       '  box-sizing: border-box !important;',
       '  padding: 0 !important;',
+      '  margin: 0 !important;',
       '}',
       '#gal-grid .gi::before{',
-      '  content: "";',
-      '  display: block;',
-      '  padding-top: 100%;',
+      '  display: none !important;',
+      '  content: none !important;',
       '}',
       '#gal-grid .gi img{',
       '  position: absolute !important;',
       '  top: 4px !important;',
       '  left: 4px !important;',
       '  width: calc(100% - 8px) !important;',
-      '  height: calc(100% - 26px) !important;',
+      '  height: calc(100% - 24px) !important;',
       '  object-fit: contain !important;',
       '  object-position: center !important;',
       '  display: block !important;',
@@ -106,12 +113,12 @@
       '  left: 0 !important;',
       '  right: 0 !important;',
       '  bottom: 0 !important;',
-      '  height: 22px !important;',
-      '  line-height: 22px !important;',
+      '  height: 20px !important;',
+      '  line-height: 20px !important;',
       '  padding: 0 6px !important;',
       '  font-size: 0.62rem !important;',
       '  text-align: center !important;',
-      '  background: rgba(15,23,42,0.95) !important;',
+      '  background: rgba(15,23,42,0.92) !important;',
       '  color: #cbd5e1 !important;',
       '  overflow: hidden !important;',
       '  text-overflow: ellipsis !important;',
@@ -124,7 +131,7 @@
       '  z-index: 2 !important;',
       '}',
 
-      /* ===== Mobile: legibilidad de botones ===== */
+      /* ---- Mobile: legibilidad botones ---- */
       '.pill{',
       '  font-size: 0.82rem !important;',
       '  font-weight: 700 !important;',
@@ -144,8 +151,6 @@
       '.pill.acc{ color: #00e5ff !important; }',
       '.ntab .nl{ font-size: 0.62rem !important; color: #b4c6dd !important; }',
       '.ntab.active .nl{ color: #00d4ff !important; }',
-
-      /* ===== Mobile: botones de galería ===== */
       '.galx, #gal-imgbtn, #gal-load-sel, #gal-clear-sel, #gal-pag button{',
       '  font-size: 0.85rem !important;',
       '  font-weight: 700 !important;',
@@ -159,16 +164,19 @@
       '.ni{ font-size: 0.9rem !important; padding: 12px 13px !important; }',
       '.slbl{ font-size: 0.62rem !important; color: #b4c6dd !important; }',
 
-      /* ===== Desktop: barra global + overlay loader ===== */
+      /* ---- Barra de carga global ---- */
       '#eh-loader-bar{',
-      '  position: fixed; top: 0; left: 0; right: 0; height: 3px;',
-      '  background: rgba(14,165,233,0.12); z-index: 99999; display: none;',
+      '  position: fixed; top: 0; left: 0; right: 0; height: 4px;',
+      '  background: rgba(14,165,233,0.15);',
+      '  z-index: 999999;',
+      '  display: none;',
+      '  pointer-events: none;',
       '}',
       '#eh-loader-bar-fill{',
       '  height: 100%; width: 0%;',
-      '  background: linear-gradient(90deg, transparent 0%, #0ea5e9 45%, #6366f1 55%, transparent 100%);',
+      '  background: linear-gradient(90deg, #00d4ff, #7b2fff, #00ff9f, #00d4ff);',
       '  background-size: 200% 100%;',
-      '  box-shadow: 0 0 8px rgba(14,165,233,0.7);',
+      '  box-shadow: 0 0 12px rgba(0,212,255,0.7), 0 2px 8px rgba(0,0,0,0.4);',
       '  transition: width 0.25s ease;',
       '}',
       '#eh-loader-bar-fill.eh-indet{',
@@ -180,7 +188,8 @@
       '  100%{background-position: -200% 0;}',
       '}',
       '#eh-loader-overlay{',
-      '  position: fixed; inset: 0; z-index: 100000;',
+      '  position: fixed; inset: 0;',
+      '  z-index: 999998;',
       '  background: rgba(2,4,10,0.72); backdrop-filter: blur(6px);',
       '  display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px;',
       '}',
@@ -239,13 +248,7 @@
             }
           } catch (e) {}
         }, 400);
-      } catch (e) {
-        try {
-          var iframe2 = document.getElementById('editor-iframe');
-          var ew2 = iframe2 && iframe2.contentWindow;
-          ew2 && ew2.showMessage && ew2.showMessage('Error: ' + e.message, 'error', 2000);
-        } catch (err) {}
-      }
+      } catch (e) {}
     });
 
     var packBtn = document.getElementById('p-pack');
@@ -256,13 +259,12 @@
     }
   }
 
-  /* ===== 4) Desktop: loader global + wrappers ===== */
+  /* ===== 4) Loader desktop ===== */
   function initDesktopLoader() {
     if (!isDesktopEditor) return;
     if (window.__ehDesktopLoaderInit) return;
     window.__ehDesktopLoaderInit = true;
 
-    // DOM
     if (!document.getElementById('eh-loader-bar')) {
       var bar = document.createElement('div');
       bar.id = 'eh-loader-bar';
@@ -282,18 +284,15 @@
     var fillEl = document.getElementById('eh-loader-bar-fill');
     var ovEl   = document.getElementById('eh-loader-overlay');
     var txtEl  = document.getElementById('eh-loader-text');
-
     var barHideTimer = null;
 
     var EHLoader = {
-      barShow: function (indeterminate) {
+      barShow: function (indet) {
         clearTimeout(barHideTimer);
         barEl.style.display = 'block';
         fillEl.classList.remove('eh-indet');
         fillEl.style.width = '0%';
-        if (indeterminate) {
-          fillEl.classList.add('eh-indet');
-        }
+        if (indet) fillEl.classList.add('eh-indet');
       },
       barProgress: function (p) {
         clearTimeout(barHideTimer);
@@ -312,13 +311,11 @@
         txtEl.textContent = text || 'Cargando...';
         ovEl.classList.add('visible');
       },
-      overlayHide: function () {
-        ovEl.classList.remove('visible');
-      }
+      overlayHide: function () { ovEl.classList.remove('visible'); }
     };
     window.EHLoader = EHLoader;
 
-    // Wrap fetch: barra superior tras la primera interacción del usuario
+    /* Wrap fetch */
     if (window.fetch && !window.__ehFetchLoaderWrapped) {
       window.__ehFetchLoaderWrapped = true;
       var interacted = false;
@@ -337,77 +334,77 @@
       };
     }
 
-    // Rebind del botón "Cargar al canvas" después de cada updateMultiBar
     function bindLoadButton() {
       var btn = document.getElementById('gal-load-sel');
       if (!btn) return;
+      if (btn.__ehBound) return;
+      btn.__ehBound = true;
       btn.onclick = function (e) {
         e.preventDefault();
         if (window.loadSelected) window.loadSelected();
       };
     }
-    var triesRebind = 0;
-    var rebindIv = setInterval(function () {
-      bindLoadButton();
-      if (++triesRebind > 100) clearInterval(rebindIv);
-    }, 300);
 
-    // Wrap updateMultiBar si existe para re-bind inmediato
     function wrapUpdateMultiBar() {
-      if (typeof window.updateMultiBar === 'function' && !window.__ehUpdateMultiBarWrapped) {
-        var orig = window.updateMultiBar;
-        window.updateMultiBar = function () {
-          orig.apply(this, arguments);
-          bindLoadButton();
-        };
-        window.__ehUpdateMultiBarWrapped = true;
-        return true;
-      }
-      return false;
+      if (typeof window.updateMultiBar !== 'function' || window.__ehUpdateMultiBarWrapped) return false;
+      var orig = window.updateMultiBar;
+      window.updateMultiBar = function () {
+        orig.apply(this, arguments);
+        var btn = document.getElementById('gal-load-sel');
+        if (btn) btn.__ehBound = false;
+        bindLoadButton();
+      };
+      window.__ehUpdateMultiBarWrapped = true;
+      return true;
     }
 
-    // Wrap loadSelected
     function wrapLoadSelected() {
       if (typeof window.loadSelected !== 'function' || window.__ehLoadSelectedWrapped) return false;
       var origLoad = window.loadSelected;
       window.loadSelected = async function () {
         if (window.__ehLoadingSelected) return;
         var btn = document.getElementById('gal-load-sel');
-        if (!btn || btn.style.display === 'none') {
-          return origLoad.apply(this, arguments);
-        }
+        if (!btn) return origLoad.apply(this, arguments);
         window.__ehLoadingSelected = true;
+        var count = document.querySelectorAll('#imgbb-designs-grid .gal-item[data-sel="1"]').length || 0;
         var origText = btn.innerHTML;
         btn.disabled = true;
         btn.style.opacity = '0.65';
-        btn.innerHTML = '⏳ Cargando...';
-        EHLoader.overlayShow('Cargando diseños al lienzo...');
+        btn.style.cursor = 'wait';
+        btn.innerHTML = '⏳ Cargando' + (count ? ' ' + count + '...' : '...');
         EHLoader.barShow(true);
+        var overlayTimer = setTimeout(function () {
+          EHLoader.overlayShow('Cargando ' + (count || '') + ' diseño(s) al lienzo...');
+        }, 1000);
         try {
           await origLoad.apply(this, arguments);
         } finally {
+          clearTimeout(overlayTimer);
           EHLoader.overlayHide();
           EHLoader.barHide();
-          btn.disabled = false;
-          btn.style.opacity = '';
-          btn.innerHTML = origText || '⬆️ Cargar al canvas';
+          if (btn) {
+            btn.disabled = false;
+            btn.style.opacity = '';
+            btn.style.cursor = '';
+            btn.innerHTML = origText || '⬆️ Cargar al canvas';
+          }
           window.__ehLoadingSelected = false;
-          try { if (typeof window.updateMultiBar === 'function') window.updateMultiBar(); } catch (e) {}
         }
       };
       window.__ehLoadSelectedWrapped = true;
       return true;
     }
 
-    // Wrap loadOne (doble clic en un diseño)
     function wrapLoadOne() {
       if (typeof window.loadOne !== 'function' || window.__ehLoadOneWrapped) return false;
       var origLoadOne = window.loadOne;
       window.loadOne = function (url) {
         if (window.__ehLoadingOne) return;
         window.__ehLoadingOne = true;
-        EHLoader.overlayShow('Cargando diseño al lienzo...');
         EHLoader.barShow(true);
+        var overlayTimer = setTimeout(function () {
+          EHLoader.overlayShow('Cargando diseño al lienzo...');
+        }, 1000);
         var overlayEl = document.getElementById('imgbb-gallery-overlay');
         var finished = false;
         var obs = null;
@@ -415,6 +412,7 @@
           if (finished) return;
           finished = true;
           window.__ehLoadingOne = false;
+          clearTimeout(overlayTimer);
           EHLoader.overlayHide();
           EHLoader.barHide();
           if (obs) obs.disconnect();
@@ -425,18 +423,15 @@
           });
           obs.observe(overlayEl, { attributes: true, attributeFilter: ['style'] });
         }
-        setTimeout(finish, 6000);
+        setTimeout(finish, 8000);
         try {
           return origLoadOne.apply(this, arguments);
-        } catch (e) {
-          finish();
-        }
+        } catch (e) { finish(); }
       };
       window.__ehLoadOneWrapped = true;
       return true;
     }
 
-    // Barra al abrir galería si aún no hay datos cargados
     document.addEventListener('click', function (e) {
       var btn = e.target && e.target.closest ? e.target.closest('#open-imgbb-gallery, #tb-imgbb-btn') : null;
       if (!btn) return;
@@ -449,14 +444,10 @@
         tries++;
         var loaded = false;
         try { loaded = (typeof allDesigns !== 'undefined') && allDesigns.length > 0; } catch (err) {}
-        if (loaded || tries > 150) {
-          clearInterval(iv);
-          EHLoader.barHide();
-        }
+        if (loaded || tries > 150) { clearInterval(iv); EHLoader.barHide(); }
       }, 200);
     }, true);
 
-    // Reintentar wraps hasta que gallery.js esté listo
     var tries = 0;
     var wrapIv = setInterval(function () {
       var ok1 = wrapUpdateMultiBar();
@@ -467,6 +458,7 @@
     }, 200);
   }
 
+  /* ===== 5) Run ===== */
   function run() {
     injectStyles();
     if (isMobilePage) {
@@ -478,13 +470,11 @@
         injectMobileCanvasCropButton();
       }, 200);
     }
-    if (isDesktopEditor) {
-      initDesktopLoader();
-    }
+    if (isDesktopEditor) initDesktopLoader();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
   else run();
 
-  try { window.__EH_STYLE_V8 = true; } catch (e) {}
+  try { window.__EH_STYLE_V10 = true; } catch (e) {}
 })();
