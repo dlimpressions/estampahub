@@ -1,8 +1,7 @@
 /* ============================================================
-   parches-style.js v7
-   - Galería mobile: celdas grandes (2 col en móvil) con aspect-ratio:1/1
-     e imagen llenando el cuadro (contain). Arregla el bug de v6 que
-     dejaba las imágenes como tiritas por culpa de ::before + height:auto.
+   parches-style.js v8
+   - Galería mobile: celdas GRANDES (2 col en móvil) con
+     padding-bottom:100% → cuadrado real, sin superposición
    - Barra de carga escritorio + overlay + botón ⏳
    - Fix fit=cover -> fit=inside en wsrv
    - Botón "Recortar lienzo al contenido" en mobile
@@ -36,14 +35,12 @@
 
   /* ===== 2) Estilos ===== */
   function injectStyles() {
-    // Limpiar versiones anteriores del style tag
     try {
-      var olds = document.querySelectorAll('style[id^="__ehStyleV"]');
-      olds.forEach(function (el) { el.remove(); });
+      document.querySelectorAll('style[id^="__ehStyleV"]').forEach(function (el) { el.remove(); });
     } catch (e) {}
 
     var st = document.createElement('style');
-    st.id = '__ehStyleV10';
+    st.id = '__ehStyleV11';
     st.textContent = [
       /* ---- Galería DESKTOP: imagen completa ---- */
       '#imgbb-designs-grid .gal-item img{',
@@ -55,7 +52,7 @@
       '  background: #0f172a !important;',
       '}',
 
-      /* ---- Galería MOBILE: celdas GRANDES y cuadradas reales ---- */
+      /* ---- Galería MOBILE: celdas cuadradas reales via padding-bottom ---- */
       '#gal-modal .galcard{',
       '  height: 90vh !important;',
       '  max-height: 90vh !important;',
@@ -73,24 +70,24 @@
       '  -webkit-overflow-scrolling: touch !important;',
       '  overscroll-behavior: contain !important;',
       '  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;',
-      '  gap: 10px !important;',
-      '  padding: 10px 12px !important;',
+      '  gap: 12px !important;',
+      '  padding: 12px !important;',
       '  align-content: start !important;',
-      '  align-items: start !important;',
       '  display: grid !important;',
       '}',
       '#gal-grid .gi{',
       '  position: relative !important;',
       '  display: block !important;',
       '  width: 100% !important;',
-      '  height: auto !important;',
-      '  aspect-ratio: 1 / 1 !important;',
+      '  height: 0 !important;',
+      '  padding-bottom: 100% !important;',
       '  overflow: hidden !important;',
       '  background: #0f172a !important;',
       '  border-radius: 14px !important;',
-      '  box-sizing: border-box !important;',
-      '  padding: 0 !important;',
+      '  box-sizing: content-box !important;',
       '  margin: 0 !important;',
+      '  border: 0 !important;',
+      '  aspect-ratio: auto !important;',
       '}',
       '#gal-grid .gi::before{',
       '  display: none !important;',
@@ -100,12 +97,15 @@
       '  position: absolute !important;',
       '  top: 4px !important;',
       '  left: 4px !important;',
-      '  width: calc(100% - 8px) !important;',
-      '  height: calc(100% - 24px) !important;',
+      '  right: 4px !important;',
+      '  bottom: 24px !important;',
+      '  width: auto !important;',
+      '  height: auto !important;',
       '  object-fit: contain !important;',
       '  object-position: center !important;',
-      '  display: block !important;',
       '  background: transparent !important;',
+      '  opacity: 1 !important;',
+      '  display: block !important;',
       '  transition: opacity 0.2s !important;',
       '}',
       '#gal-grid .gi-name{',
@@ -113,10 +113,10 @@
       '  left: 0 !important;',
       '  right: 0 !important;',
       '  bottom: 0 !important;',
-      '  height: 20px !important;',
-      '  line-height: 20px !important;',
+      '  height: 22px !important;',
+      '  line-height: 22px !important;',
       '  padding: 0 6px !important;',
-      '  font-size: 0.62rem !important;',
+      '  font-size: 0.64rem !important;',
       '  text-align: center !important;',
       '  background: rgba(15,23,42,0.92) !important;',
       '  color: #cbd5e1 !important;',
@@ -294,11 +294,6 @@
         fillEl.style.width = '0%';
         if (indet) fillEl.classList.add('eh-indet');
       },
-      barProgress: function (p) {
-        clearTimeout(barHideTimer);
-        fillEl.classList.remove('eh-indet');
-        fillEl.style.width = Math.max(0, Math.min(100, p)) + '%';
-      },
       barHide: function () {
         fillEl.classList.remove('eh-indet');
         fillEl.style.width = '100%';
@@ -315,7 +310,6 @@
     };
     window.EHLoader = EHLoader;
 
-    /* Wrap fetch */
     if (window.fetch && !window.__ehFetchLoaderWrapped) {
       window.__ehFetchLoaderWrapped = true;
       var interacted = false;
@@ -336,8 +330,7 @@
 
     function bindLoadButton() {
       var btn = document.getElementById('gal-load-sel');
-      if (!btn) return;
-      if (btn.__ehBound) return;
+      if (!btn || btn.__ehBound) return;
       btn.__ehBound = true;
       btn.onclick = function (e) {
         e.preventDefault();
@@ -476,5 +469,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
   else run();
 
-  try { window.__EH_STYLE_V10 = true; } catch (e) {}
+  try { window.__EH_STYLE_V11 = true; } catch (e) {}
 })();
