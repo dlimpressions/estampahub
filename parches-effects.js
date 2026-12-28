@@ -684,4 +684,242 @@
         { name: 'lightAngle',  label: 'Dirección de luz (°)', type: 'range', min: 0, max: 360, step: 15, value: 225 }
       ]
     },
-    grunge:
+    grunge: {
+      label: '🌫 Grunge',
+      fields: [{ name: 'intensity', label: 'Intensidad', type: 'range', min: 0.1, max: 0.9, step: 0.05, value: 0.5 }]
+    },
+    duotone: {
+      label: '🎭 Duotono',
+      fields: [
+        { name: 'shadow',    label: 'Color oscuro', type: 'color', value: '#000000' },
+        { name: 'highlight', label: 'Color claro',  type: 'color', value: '#FFFFFF' }
+      ]
+    },
+    shadow: {
+      label: '💨 Sombra',
+      fields: [
+        { name: 'offsetX', label: 'Offset X',   type: 'range', min: -20, max: 20, step: 1, value: 5 },
+        { name: 'offsetY', label: 'Offset Y',   type: 'range', min: -20, max: 20, step: 1, value: 5 },
+        { name: 'blur',    label: 'Difuminado', type: 'range', min: 0,   max: 30, step: 1, value: 5 },
+        { name: 'color',   label: 'Color',      type: 'color', value: '#000000' }
+      ]
+    }
+  };
+
+  function injectStyles() {
+    if (document.getElementById('ef-styles')) return;
+    var st = document.createElement('style');
+    st.id = 'ef-styles';
+    st.textContent = [
+      '.ef-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.75);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center}',
+      '.ef-modal-card{background:#0b0d17;border:1px solid rgba(0,212,255,.4);border-radius:16px;padding:22px;width:min(460px,94vw);max-height:92vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.8);color:#e2e8f0;font-family:"Exo 2",sans-serif}',
+      '.ef-modal-card h3{margin:0 0 10px;font-size:1.1rem;color:#00d4ff}',
+      '.ef-hint{padding:8px 10px;margin-bottom:12px;font-size:.72rem;color:#a0b0cc;background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.2);border-radius:8px;line-height:1.4}',
+      '.ef-field{margin-bottom:12px}',
+      '.ef-field label{display:flex;justify-content:space-between;align-items:center;font-size:.85rem;color:#a0b0cc;margin-bottom:5px;font-family:"DM Mono",monospace}',
+      '.ef-field label .ef-val{color:#00d4ff;font-weight:600}',
+      '.ef-field input[type="range"]{width:100%;accent-color:#00d4ff}',
+      '.ef-field input[type="color"]{width:60px;height:32px;border-radius:6px;padding:2px;border:1px solid rgba(0,212,255,.4);background:transparent;cursor:pointer}',
+      '.ef-field select{width:100%;padding:8px 10px;border-radius:8px;background:#0f1220;color:#e2e8f0;border:1px solid rgba(0,212,255,.4);font-family:inherit;font-size:.85rem;outline:none;cursor:pointer}',
+      '.ef-actions{display:flex;gap:8px;margin-top:16px;justify-content:flex-end;flex-wrap:wrap}',
+      '.ef-btn{padding:8px 16px;border-radius:8px;cursor:pointer;font-family:inherit;font-size:.85rem;font-weight:600;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05);color:#e2e8f0}',
+      '.ef-btn:hover{background:rgba(255,255,255,.1)}',
+      '.ef-btn.primary{background:linear-gradient(135deg,#0ea5e9,#6366f1);border:none;color:#fff}',
+      '.ef-btn.danger{border-color:rgba(244,63,94,.4);color:#f43f5e}',
+      '.ef-btn.danger:hover{background:rgba(244,63,94,.15)}',
+      '.ef-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}'
+    ].join('');
+    document.head.appendChild(st);
+  }
+
+  function openParamsModal(type, currentParams) {
+    injectStyles();
+    var ui = EFFECT_UI[type];
+    if (!ui) return;
+    var old = document.getElementById('ef-modal');
+    if (old) old.remove();
+    var modal = document.createElement('div');
+    modal.id = 'ef-modal';
+    modal.className = 'ef-modal';
+    var params = Object.assign({}, currentParams || {});
+    ui.fields.forEach(function (f) { if (params[f.name] === undefined) params[f.name] = f.value; });
+
+    var fieldsHtml = ui.fields.map(function (f) {
+      var v = params[f.name];
+      if (f.type === 'range') {
+        return '<div class="ef-field"><label>' + f.label +
+          ' <span class="ef-val" id="ef-val-' + f.name + '">' + v + '</span></label>' +
+          '<input type="range" id="ef-inp-' + f.name + '" min="' + f.min +
+          '" max="' + f.max + '" step="' + f.step + '" value="' + v + '"></div>';
+      }
+      if (f.type === 'select') {
+        var opts = (f.options || []).map(function (o) {
+          return '<option value="' + o.value + '"' + (v === o.value ? ' selected' : '') + '>' + o.label + '</option>';
+        }).join('');
+        return '<div class="ef-field"><label>' + f.label +
+          '</label><select id="ef-inp-' + f.name + '">' + opts + '</select></div>';
+      }
+      return '<div class="ef-field"><label>' + f.label +
+        '</label><input type="color" id="ef-inp-' + f.name + '" value="' + v + '"></div>';
+    }).join('');
+
+    var hintHtml = ui.hint ? '<div class="ef-hint">' + ui.hint + '</div>' : '';
+    var presetsHtml = '';
+    if (ui.hasPresets) {
+      presetsHtml =
+        '<div class="ef-presets">' +
+          '<button type="button" class="ef-btn" data-preset="parche_foto">🏆 Parche real (como foto)</button>' +
+          '<button type="button" class="ef-btn" data-preset="parche_fino">🧵 Satín fino con borde</button>' +
+          '<button type="button" class="ef-btn" data-preset="sin_borde">🧵 Satín sin borde</button>' +
+          '<button type="button" class="ef-btn" data-preset="cross">✖️ Cross stitch</button>' +
+        '</div>';
+    }
+
+    var d = getSelected();
+    var hasCurrent = d && d.effects && d.effects.find(function (e) { return e.type === type; });
+
+    modal.innerHTML =
+      '<div class="ef-modal-card">' +
+        '<h3>' + ui.label + '</h3>' +
+        hintHtml +
+        presetsHtml +
+        fieldsHtml +
+        '<div class="ef-actions">' +
+          (hasCurrent ? '<button type="button" class="ef-btn danger" id="ef-remove-btn">Quitar efecto</button>' : '') +
+          '<button type="button" class="ef-btn" id="ef-cancel-btn">Cancelar</button>' +
+          '<button type="button" class="ef-btn primary" id="ef-apply-btn">Aplicar</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+
+    ui.fields.forEach(function (f) {
+      if (f.type === 'range') {
+        var inp = modal.querySelector('#ef-inp-' + f.name);
+        var lbl = modal.querySelector('#ef-val-' + f.name);
+        if (inp && lbl) inp.addEventListener('input', function () { lbl.textContent = inp.value; });
+      }
+    });
+
+    if (ui.hasPresets) {
+      var presetsMap = {
+        parche_foto: { style: 'satin', stitchSize: 7, angle: 45, depth: 8, intensity: 95, twist: 70, borderWidth: 10, borderColor: '#f2efe6', gapEvery: 3.5, lightAngle: 225 },
+        parche_fino: { style: 'satin', stitchSize: 5, angle: 45, depth: 7, intensity: 90, twist: 60, borderWidth: 6,  borderColor: '#ffffff', gapEvery: 3.5, lightAngle: 225 },
+        sin_borde:   { style: 'satin', stitchSize: 7, angle: 45, depth: 8, intensity: 95, twist: 70, borderWidth: 0,  borderColor: '#f2efe6', gapEvery: 3.5, lightAngle: 225 },
+        cross:       { style: 'cross', stitchSize: 9, angle: 45, depth: 7, intensity: 85, twist: 50, borderWidth: 0,  borderColor: '#f2efe6', gapEvery: 3.5, lightAngle: 225 }
+      };
+      modal.querySelectorAll('[data-preset]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var preset = presetsMap[btn.dataset.preset];
+          if (!preset) return;
+          Object.keys(preset).forEach(function (k) {
+            var inp = modal.querySelector('#ef-inp-' + k);
+            if (inp) {
+              inp.value = preset[k];
+              var lbl = modal.querySelector('#ef-val-' + k);
+              if (lbl) lbl.textContent = preset[k];
+            }
+          });
+        });
+      });
+    }
+
+    modal.querySelector('#ef-apply-btn').addEventListener('click', function () {
+      var finalParams = {};
+      ui.fields.forEach(function (f) {
+        var inp = modal.querySelector('#ef-inp-' + f.name);
+        if (!inp) return;
+        finalParams[f.name] = f.type === 'range' ? parseFloat(inp.value) : inp.value;
+      });
+      var d2 = getSelected();
+      if (!d2) { alert('Selecciona un diseño primero'); return; }
+      var btn = modal.querySelector('#ef-apply-btn');
+      btn.disabled = true;
+      btn.textContent = 'Aplicando...';
+      setTimeout(function () {
+        try { applyEffect(d2, type, finalParams); modal.remove(); }
+        catch (e) {
+          console.error(e);
+          alert('Error al aplicar efecto: ' + e.message);
+          btn.disabled = false;
+          btn.textContent = 'Aplicar';
+        }
+      }, 100);
+    });
+    modal.querySelector('#ef-cancel-btn').addEventListener('click', function () { modal.remove(); });
+    var rmBtn = modal.querySelector('#ef-remove-btn');
+    if (rmBtn) {
+      rmBtn.addEventListener('click', function () {
+        var d3 = getSelected();
+        if (d3) removeEffect(d3, type);
+        modal.remove();
+      });
+    }
+    modal.addEventListener('click', function (e) { if (e.target === modal) modal.remove(); });
+  }
+
+  function injectToolbarTab() {
+    if (document.getElementById('panel-effects')) return true;
+    var tabs = document.querySelector('.toolbar-tabs');
+    var panels = document.querySelector('.toolbar-panels');
+    if (!tabs || !panels) return false;
+
+    var tab = document.createElement('button');
+    tab.className = 'tab-btn';
+    tab.dataset.panel = 'panel-effects';
+    tab.textContent = '✨ Efectos';
+    tabs.appendChild(tab);
+
+    var panel = document.createElement('div');
+    panel.className = 'toolbar-panel';
+    panel.id = 'panel-effects';
+    panel.innerHTML =
+      '<button class="tb-btn" data-ef="halftone">🔘 Semitonos</button>' +
+      '<button class="tb-btn" data-ef="outline">⬛ Contorno</button>' +
+      '<button class="tb-btn" data-ef="embroidery">🧵 Bordado</button>' +
+      '<button class="tb-btn" data-ef="grunge">🌫 Grunge</button>' +
+      '<button class="tb-btn" data-ef="duotone">🎭 Duotono</button>' +
+      '<button class="tb-btn" data-ef="shadow">💨 Sombra</button>' +
+      '<div class="tb-sep"></div>' +
+      '<button class="tb-btn danger" id="ef-removeall-btn">↺ Quitar todos</button>';
+    panels.appendChild(panel);
+
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
+      document.querySelectorAll('.toolbar-panel').forEach(function (p) { p.classList.remove('active'); });
+      tab.classList.add('active');
+      panel.classList.add('active');
+    });
+
+    panel.querySelectorAll('[data-ef]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var type = btn.dataset.ef;
+        var d = getSelected();
+        if (!d) { alert('Selecciona un diseño primero'); return; }
+        var cur = d.effects && d.effects.find(function (e) { return e.type === type; });
+        openParamsModal(type, cur ? cur.params : null);
+      });
+    });
+
+    panel.querySelector('#ef-removeall-btn').addEventListener('click', function () {
+      var d = getSelected();
+      if (!d) return;
+      removeAllEffects(d);
+    });
+    return true;
+  }
+
+  function init() {
+    if (!document.getElementById('canvas')) return;
+    injectToolbarTab();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+  var tries = 0;
+  var iv = setInterval(function () {
+    if (document.getElementById('panel-effects')) { clearInterval(iv); return; }
+    if (++tries > 50) { clearInterval(iv); return; }
+    init();
+  }, 200);
+
+  window.__EH_EFFECTS__ = { apply: applyEffect, remove: removeEffect, removeAll: removeAllEffects };
+})();
